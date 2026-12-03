@@ -33,12 +33,18 @@ BuildContextRequest（系统指令、候选消息和记忆、模型参数及字�
 
 ## 后续组件规划
 
+DirectExecutor 的纯文本边界是长期职责，不是等待补齐的工具能力：
+不向其中加入工具执行、Skill 加载、Prompt 渲染或 MCP 调用。
+工具链由独立的 ReactExecutor（ReAct 策略）贯通；两者通过最小执行策略契约供上层选择，
+不让 ReactExecutor 继承 DirectExecutor，也不给 Direct 增加复杂模式分支。
+以下选择机制与新执行器仍为规划，尚未实现。
+
 | 组件 | 一句话概述 |
 |---|---|
 | ExecutionEngine | 选择策略并将任务交给对应执行器。 |
 | DirectExecutor | 已实现：接收 Context 构造材料，调用 Builder 后调用一次模型，解释并返回执行结论。 |
 | ChainExecutor | 按预定义顺序执行多个步骤并传递中间结果。 |
-| ReactExecutor | 在模型、工具与 Observation 之间循环，直到完成或达到停止条件。 |
+| ReactExecutor | 独立的 ReAct 策略，在模型、工具与 Observation 之间有界循环；按需接入 Skill、Prompt，通过工具适配间接使用 MCP。 |
 
 ## 设计边界
 

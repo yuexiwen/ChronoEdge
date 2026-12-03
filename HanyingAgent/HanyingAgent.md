@@ -61,7 +61,7 @@ SRC
 入口适配负责接收用户操作，[Management](./SRC/Runtime/Management/Management.md) 管理一次运行，
 [Agent](./SRC/Runtime/Agent/Agent.md) 完成实际工作。控制面与数据面是职责视角，不是互斥的访问权限或存储边界。
 公共协议见 [Contracts](./SRC/Contracts/Contracts.md)；内部 Store 端口仍与所属模块放在一起，
-具体 Store 仍在 Infrastructure/Persistence。未创建 HTTP 入口、Skills 公共契约或独立服务。
+具体 Store 仍在 Infrastructure/Persistence。未创建 HTTP 入口或独立服务。
 旧执行进度规划移至 Agent/Execution/State，不新增第二套 Task 状态机。
 测试按 Management、Agent、Host、Infrastructure 和 Support 分组。
 
@@ -207,3 +207,4 @@ Context 构造由编排器直接调用，使用 TaskId / SessionId 关联；
 整体设计背景见[设计初稿](<../.docs/disign/Mini Agent Runtime 设计初稿.md>)。
 模块边界与端到端执行过程见[模块职责与运行流程](<../.docs/disign/HanyingAgent 模块职责与运行流程.md>)。
 工作记忆的本期范围、验收标准和扩展方向见[WorkingMemory 最小实现与演进计划](<../.docs/disign/WorkingMemory 最小实现与演进计划.md>)。
+当前实现的不足、分阶段优化步骤及验收标准见[当前不足与优化改进路线](<../.docs/disign/HanyingAgent 当前不足与优化改进路线.md>)。

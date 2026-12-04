@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/TEST/">
+    <Project Path="TEST/HYingAgent.McpTestServer/HYingAgent.McpTestServer.csproj" />
+    <Project Path="TEST/HYingAgent.Tests/HYingAgent.Tests.csproj" />
+  </Folder>
+  <Project Path="HYingAgent.csproj" />
+</Solution>

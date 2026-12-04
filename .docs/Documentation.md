@@ -1,6 +1,6 @@
 # Code and API Documentation
 
-This guide applies to HyAgent and ZpMCP. Write new code documentation in English.
+This guide applies to HYingAgent and ZPingMCP. Write new code documentation in English.
 Document observable behavior, not intended future features. Keep comments aligned
 with the implementation when behavior changes.
 
@@ -62,16 +62,16 @@ Task<SkillDocument> LoadAsync(string skillName, CancellationToken cancellationTo
 
 ## Project boundaries
 
-### HyAgent
+### HYingAgent
 
-- [Contracts](../HyAgent/SRC/Contracts/Contracts.md) define caller-facing behavior.
+- [Contracts](../HYingAgent/SRC/Contracts/Contracts.md) define caller-facing behavior.
   Keep provider and storage implementation details out of those contracts.
 - Runtime store interfaces describe internal persistence boundaries, not remote APIs.
 - Explain provider-specific limitations on the implementation, such as text-only
   history, process-local storage, or unsupported continuation.
 - Keep model finish reasons separate from execution conclusions and task states.
 
-### ZpMCP
+### ZPingMCP
 
 - XML comments document .NET APIs for developers.
 - Tool and parameter `Description` values are runtime metadata exposed through
@@ -92,8 +92,8 @@ Build both projects with XML documentation enabled to check XML syntax and
 symbol/parameter references:
 
 ```powershell
-dotnet build .\HyAgent\HyAgent.csproj -p:GenerateDocumentationFile=true -p:NoWarn=1591 -warnaserror
-dotnet build .\ZpMCP\ZpMCP.Server.csproj -p:GenerateDocumentationFile=true -p:NoWarn=1591 -warnaserror
+dotnet build .\HYingAgent\HYingAgent.csproj -p:GenerateDocumentationFile=true -p:NoWarn=1591 -warnaserror
+dotnet build .\ZPingMCP\ZPingMCP.Server.csproj -p:GenerateDocumentationFile=true -p:NoWarn=1591 -warnaserror
 ```
 
 These commands suppress only missing-public-documentation warnings for the

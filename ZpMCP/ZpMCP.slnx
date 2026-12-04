@@ -1,9 +1,6 @@
 <Solution>
-  <Folder Name="/SRC/">
-    <Project Path="SRC/ZpMCP.Common/ZpMCP.Common.csproj" />
-    <Project Path="SRC/ZpMCP.Server/ZpMCP.Server.csproj" />
-  </Folder>
   <Folder Name="/TEST/">
-    <Project Path="TEST/ZpMCP.Tests/ZpMCP.Tests.csproj" />
+    <Project Path="TEST/ZpMCP.Tests.csproj" />
   </Folder>
+  <Project Path="ZpMCP.Server.csproj" />
 </Solution>

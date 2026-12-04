@@ -5,6 +5,7 @@ using ZpMCP.Server.Modules.Knowledge.Repository.Abstractions;
 
 namespace ZpMCP.Server.Modules.Knowledge.Tools.Handlers;
 
+/// <summary>Exposes section discovery for a repository in the active snapshot.</summary>
 public sealed class ListRepoSectionsToolHandler : IMcpToolHandler
 {
     private readonly IKnowledgeIndexRepository _repository;
@@ -15,10 +16,12 @@ public sealed class ListRepoSectionsToolHandler : IMcpToolHandler
         _repository = repository;
     }
 
+    /// <inheritdoc />
     public McpToolDefinition Definition => new()
     {
         Name = KnowledgeToolNames.ListRepoSections,
-        Description = "List all knowledge sections available under one repository.",
+        Description = "Discover section names for a repository before calling list_section_items. " +
+            "Returns names in ordinal order, or an empty list when the repository is missing.",
         Parameters =
         [
             new McpToolParameterDefinition
@@ -26,11 +29,12 @@ public sealed class ListRepoSectionsToolHandler : IMcpToolHandler
                 Name = "repoId",
                 Type = "string",
                 Required = true,
-                Description = "Repository identifier."
+                Description = "Non-empty, exact, case-sensitive repository identifier from list_repositories."
             }
         ]
     };
 
+    /// <inheritdoc />
     public Task<McpToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
         if (!TryGetRequiredString(arguments, "repoId", out var repoId, out var error))

@@ -9,6 +9,7 @@ using ZpMCP.Server.Modules.Knowledge.Models;
 
 namespace ZpMCP.Server.Modules.Knowledge.Repository;
 
+/// <summary>Queries one captured active snapshot per operation without external embedding-service calls.</summary>
 public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepository
 {
     private static readonly Regex TokenRegex = new(@"[\p{L}\p{Nd}]{2,}", RegexOptions.Compiled);
@@ -28,6 +29,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<RepositorySummary> GetRepositories()
     {
         var snapshot = _snapshotManager.GetRequiredActiveSnapshot().Data;
@@ -44,6 +46,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
             .ToList();
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<string> GetSections(string repoId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoId);
@@ -61,6 +64,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
             .ToList();
     }
 
+    /// <inheritdoc />
     public SectionItemsResult GetSectionItems(string repoId, string section)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoId);
@@ -99,6 +103,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
         };
     }
 
+    /// <inheritdoc />
     public ItemDetailResult GetItemDetail(string repoId, string section, string itemId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoId);
@@ -143,6 +148,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
         };
     }
 
+    /// <inheritdoc />
     public EmbeddingSearchResult SearchByEmbedding(
         string query,
         int topK = 10,
@@ -161,6 +167,7 @@ public sealed class SnapshotBackedKnowledgeIndexRepository : IKnowledgeIndexRepo
         }
 
         var snapshot = _snapshotManager.GetRequiredActiveSnapshot().Data;
+        // Keep this local approximation distinct from a model-backed query embedding.
         var queryVector = ComputePseudoEmbedding(query, EmbeddingDimensions);
 
         var allowedViewTypes = viewTypes is null

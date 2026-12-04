@@ -6,11 +6,16 @@ using HyAgent.Runtime.Management.Users;
 
 namespace HyAgent.Runtime.Agent.Capabilities.Conversation;
 
+/// <summary>Validates text-only history and delegates owner-scoped storage using the local identity.</summary>
+/// <param name="store">The conversation persistence boundary.</param>
+/// <param name="identity">The current trusted local caller.</param>
+/// <param name="clock">The source of UTC creation timestamps.</param>
 public sealed class LocalConversationManager(
     IConversationStore store,
     LocalUserContext identity,
     TimeProvider clock) : IConversationManager
 {
+    /// <inheritdoc />
     public async Task<ConversationMessage> AppendAsync(
         AppendConversationMessageRequest request, CancellationToken cancellationToken)
     {
@@ -27,12 +32,14 @@ public sealed class LocalConversationManager(
             clock.GetUtcNow(), cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<ConversationMessage?> GetAsync(MessageId messageId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(messageId.Value);
         return store.Get(messageId, await identity.GetUserIdAsync(cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<ConversationMessagePage> ListBySessionAsync(
         ListConversationMessagesRequest request, CancellationToken cancellationToken)
     {

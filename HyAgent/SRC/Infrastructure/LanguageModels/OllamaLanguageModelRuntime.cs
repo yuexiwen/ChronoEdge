@@ -12,6 +12,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HyAgent.Infrastructure.LanguageModels;
 
+/// <summary>Invokes Ollama's native chat endpoint with text-only, non-streaming requests.</summary>
+/// <remarks>Does not execute tools, retry requests, start Ollama, or download models.</remarks>
 public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -52,6 +54,7 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
         _logger = logger ?? NullLogger<OllamaLanguageModelRuntime>.Instance;
     }
 
+    /// <inheritdoc />
     public async Task<ModelResponse> InvokeAsync(
         ModelInvocation invocation,
         CancellationToken cancellationToken)

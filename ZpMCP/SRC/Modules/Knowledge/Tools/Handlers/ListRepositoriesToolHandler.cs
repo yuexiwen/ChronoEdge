@@ -5,6 +5,7 @@ using ZpMCP.Server.Modules.Knowledge.Repository.Abstractions;
 
 namespace ZpMCP.Server.Modules.Knowledge.Tools.Handlers;
 
+/// <summary>Exposes repository discovery for the active knowledge snapshot.</summary>
 public sealed class ListRepositoriesToolHandler : IMcpToolHandler
 {
     private readonly IKnowledgeIndexRepository _repository;
@@ -15,13 +16,16 @@ public sealed class ListRepositoriesToolHandler : IMcpToolHandler
         _repository = repository;
     }
 
+    /// <inheritdoc />
     public McpToolDefinition Definition => new()
     {
         Name = KnowledgeToolNames.ListRepositories,
-        Description = "List all repositories visible in the active knowledge snapshot.",
+        Description = "Discover repository identifiers and summaries in the active knowledge snapshot before browsing sections. " +
+            "Takes no arguments and returns repositories ordered by identifier using ordinal comparison.",
         Parameters = []
     };
 
+    /// <inheritdoc />
     public Task<McpToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(new McpToolResult

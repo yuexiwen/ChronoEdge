@@ -6,6 +6,7 @@ using ZpMCP.Server.IndexRuntime.Models;
 
 namespace ZpMCP.Server.Modules.Knowledge.Loading;
 
+/// <summary>Checks required knowledge files and configured metadata constraints before loading.</summary>
 public sealed class KnowledgeSnapshotValidator : ISnapshotValidator
 {
     private static readonly string[] RequiredFiles =
@@ -32,6 +33,7 @@ public sealed class KnowledgeSnapshotValidator : ISnapshotValidator
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public async Task<SnapshotValidationResult> ValidateAsync(
         string snapshotDirectoryPath,
         CancellationToken cancellationToken = default)

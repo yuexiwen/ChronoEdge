@@ -5,6 +5,7 @@ using ZpMCP.Server.Protocol.Models;
 
 namespace ZpMCP.Server.Protocol;
 
+/// <summary>Routes calls by exact tool name and rejects duplicate registrations at construction.</summary>
 public sealed class McpToolRouter : IMcpToolRouter
 {
     private readonly IReadOnlyDictionary<string, IMcpToolHandler> _handlersByName;
@@ -28,6 +29,7 @@ public sealed class McpToolRouter : IMcpToolRouter
         _handlersByName = map;
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<McpToolDefinition> ListTools()
     {
         return _handlersByName.Values
@@ -36,6 +38,7 @@ public sealed class McpToolRouter : IMcpToolRouter
             .ToList();
     }
 
+    /// <inheritdoc />
     public async Task<McpToolResult> InvokeAsync(string toolName, JsonElement arguments, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);

@@ -2,6 +2,7 @@ using ModelContextProtocol.Protocol;
 
 namespace HyAgent.Infrastructure.Mcp;
 
+/// <summary>Discovers and invokes tools on configured MCP servers through reusable stdio connections.</summary>
 public sealed class McpToolClient
 {
     private readonly McpConnectionManager _connections;
@@ -12,6 +13,12 @@ public sealed class McpToolClient
         _connections = connections;
     }
 
+    /// <summary>Collects all discovery pages from a server advertising tool support.</summary>
+    /// <param name="serverName">The exact configured server name.</param>
+    /// <param name="cancellationToken">A token used to cancel connection acquisition and discovery.</param>
+    /// <returns>Tools in server page order.</returns>
+    /// <exception cref="NotSupportedException">The server does not advertise tool support.</exception>
+    /// <exception cref="InvalidOperationException">The server repeats a pagination cursor.</exception>
     public Task<IReadOnlyList<Tool>> ListToolsAsync(string serverName, CancellationToken cancellationToken) =>
         _connections.ExecuteAsync<IReadOnlyList<Tool>>(serverName, async (client, token) =>
         {
@@ -35,6 +42,12 @@ public sealed class McpToolClient
             return tools.ToArray();
         }, cancellationToken);
 
+    /// <summary>Invokes a remote tool once without automatically retrying failures.</summary>
+    /// <param name="serverName">The exact configured server name.</param>
+    /// <param name="toolName">The nonblank remote tool name.</param>
+    /// <param name="arguments">Optional JSON-serializable arguments; the outer dictionary is copied before use.</param>
+    /// <param name="cancellationToken">A token used for cooperative cancellation of the request.</param>
+    /// <returns>The server's MCP result, including tool-level errors without conversion to success.</returns>
     public Task<CallToolResult> CallToolAsync(
         string serverName, string toolName, IReadOnlyDictionary<string, object?>? arguments,
         CancellationToken cancellationToken)

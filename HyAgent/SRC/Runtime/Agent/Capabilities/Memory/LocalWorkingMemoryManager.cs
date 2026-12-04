@@ -4,6 +4,8 @@ using HyAgent.Contracts.Agent.Capabilities.Memory.Operations.Requests;
 
 namespace HyAgent.Runtime.Agent.Capabilities.Memory;
 
+/// <summary>Validates memory mutations and selects readable records from the working-memory store.</summary>
+/// <remarks>Ownership keys select data; this manager does not authenticate or authorize callers.</remarks>
 public sealed class LocalWorkingMemoryManager : IWorkingMemoryManager
 {
     private readonly IWorkingMemoryStore _store;
@@ -17,6 +19,7 @@ public sealed class LocalWorkingMemoryManager : IWorkingMemoryManager
         _timeProvider = timeProvider;
     }
 
+    /// <inheritdoc />
     public async Task<MemoryItem> WriteAsync(
         MemoryWriteRequest request,
         CancellationToken cancellationToken)
@@ -49,6 +52,7 @@ public sealed class LocalWorkingMemoryManager : IWorkingMemoryManager
         return item;
     }
 
+    /// <inheritdoc />
     public Task<MemoryItem> UpdateAsync(
         MemoryId memoryId,
         MemoryUpdateRequest update,
@@ -66,6 +70,7 @@ public sealed class LocalWorkingMemoryManager : IWorkingMemoryManager
         return _store.UpdateAsync(memoryId, update, _timeProvider.GetUtcNow(), cancellationToken);
     }
 
+    /// <inheritdoc />
     public Task ForgetAsync(MemoryId memoryId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -74,6 +79,7 @@ public sealed class LocalWorkingMemoryManager : IWorkingMemoryManager
         return _store.DeleteAsync(memoryId, cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<MemoryItem>> ListRecentAsync(
         MemoryReadRequest request,
         CancellationToken cancellationToken)

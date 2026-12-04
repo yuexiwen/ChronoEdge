@@ -29,7 +29,7 @@
 所有模块都在一个 Project 内实现，但保持清晰的职责和接口边界：
 
 ```text
-HanyingAgent.csproj
+HyAgent.csproj
 ```
 
 暂时不引入：
@@ -105,25 +105,25 @@ close session-01
 
 ## 4. 总体模块结构
 
-项目名为 HanyingAgent，采用单个 .NET 10 Console Project、单进程的模块化单体。
+项目名为 HyAgent，采用单个 .NET 10 Console Project、单进程的模块化单体。
 2026-11-20 按入口适配、任务生命周期流程、Agent 执行流程整理目录和命名空间。
 以下是当前目录；后续功能规划不能解释为已经存在的实现。
 
 ```text
-Hanying
+HyAgent
 ├── .docs
 │   ├── workmile
 │   ├── disign
 │   ├── discussion
 │   └── ClassDiagram
-└── HanyingAgent
-    ├── HanyingAgent.csproj
-    ├── HanyingAgent.slnx
+└── HyAgent
+    ├── HyAgent.csproj
+    ├── HyAgent.slnx
     ├── Program.cs
     ├── appsettings.json
     ├── SRC
     ├── TEST
-    │   └── HanyingAgent.Tests
+    │   └── HyAgent.Tests
     ├── bin
     └── obj
 ```
@@ -134,11 +134,11 @@ Hanying
 从工作区根目录构建和运行：
 
 ```powershell
-dotnet build .\HanyingAgent\HanyingAgent.slnx --no-restore --configuration Release -warnaserror
-dotnet run --project .\HanyingAgent\HanyingAgent.csproj
+dotnet build .\HyAgent\HyAgent.slnx --no-restore --configuration Release -warnaserror
+dotnet run --project .\HyAgent\HyAgent.csproj
 ```
 
-模块目录相对于 HanyingAgent/SRC：
+模块目录相对于 HyAgent/SRC：
 
 ```text
 SRC
@@ -209,12 +209,12 @@ Conversation 的实现位于 Agent/Capabilities/Conversation，具体 Store 位�
 Session 生命周期属于 Management/Sessions，不再笼统归给对话 Orchestrator。
 InMemoryAgentState 是 Persistence 的内部共享容器，与 Execution/State 中未实现的进度规划不同。
 
-命名空间与目录同步调整，例如 HanyingAgent.Runtime.Management.Tasks、
-HanyingAgent.Runtime.Agent.Context、HanyingAgent.Contracts.Agent.Capabilities.Memory。
+命名空间与目录同步调整，例如 HyAgent.Runtime.Management.Tasks、
+HyAgent.Runtime.Agent.Context、HyAgent.Contracts.Agent.Capabilities.Memory。
 这是源码引用路径变化，不改变 JSON 字段、命令、状态枚举或业务行为。
-当前入口与导航见 [应用文档](../../HanyingAgent/HanyingAgent.md)、
-[源码导航](../../HanyingAgent/SRC/SRC.md)和
-[契约导航](../../HanyingAgent/SRC/Contracts/Contracts.md)。
+当前入口与导航见 [应用文档](../../HyAgent/HyAgent.md)、
+[源码导航](../../HyAgent/SRC/SRC.md)和
+[契约导航](../../HyAgent/SRC/Contracts/Contracts.md)。
 
 后续仍可在相同分组下增加 Chain / ReAct 执行策略、Context 排序与摘要、
 长期记忆 Manager / Retriever、Skill Catalog、Tool Registry、Checkpoint、远程适配及指标。
@@ -1021,7 +1021,7 @@ Memory 回答：
 
 ### 13.1 两种记忆访问模式
 
-当前 `HanyingAgent` 已定义两组 Memory 契约，尚未实现 Manager、Store 或索引构建流程。
+当前 `HyAgent` 已定义两组 Memory 契约，尚未实现 Manager、Store 或索引构建流程。
 原有统一记忆接口已替换为 `IWorkingMemoryManager` 和 `ILongTermMemoryManager`。
 `SessionId`、`TaskId`、`UserId` 分别位于 `Contracts/Management/Sessions/Models`、`Contracts/Management/Tasks/Models` 和 `Contracts/Management/Users/Models`，
 Memory 契约分为 Models 和 Operations 两部分，操作输入与结果放在 Operations 的子目录：
@@ -1048,8 +1048,8 @@ Contracts/Agent/Capabilities/Memory
         └── MemorySearchResult.cs
 ```
 
-命名空间与子目录对应：`HanyingAgent.Contracts.Agent.Capabilities.Memory.Models`、`HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations`、
-`HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations.Requests` 和 `HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations.Responses`。
+命名空间与子目录对应：`HyAgent.Contracts.Agent.Capabilities.Memory.Models`、`HyAgent.Contracts.Agent.Capabilities.Memory.Operations`、
+`HyAgent.Contracts.Agent.Capabilities.Memory.Operations.Requests` 和 `HyAgent.Contracts.Agent.Capabilities.Memory.Operations.Responses`。
 Models 描述记忆本身；Operations 集中组织能力接口及其调用协议；
 Requests 描述操作输入，Responses 描述操作特有的结果。这些 DTO 是公共契约，不是某个接口的私有类型。
 MemoryId 即使作为参数、MemoryItem 即使作为返回值，也仍属于 Models。
@@ -1130,7 +1130,7 @@ public interface ILongTermMemoryManager : IMemoryWriter
 - MemoryOwner 校验归属形状：Task 仅提供 SessionId 和 TaskId；Session 仅提供 SessionId；
   User 仅提供 UserId；Global 不提供归属 ID。缺失必需 ID、额外 ID、默认 ID 和未知 Scope 在构造时显式报错。
   Manager 还必须验证 Task 实际属于指定 Session。其他模块入口也必须拒绝强类型 ID 的默认值。
-- User 记忆供同一用户跨 Session 复用。Global 限定为当前 HanyingAgent 实例内共享，不支持多租户；
+- User 记忆供同一用户跨 Session 复用。Global 限定为当前 HyAgent 实例内共享，不支持多租户；
   它不是自动公开用户数据的入口。归属数据不等于访问授权，后续 Manager 必须验证访问权限。
 - ListRecent 和 Search 都仅返回与 Owner 完全匹配、状态为 Active / Confirmed 且尚未过期的项，
   并应用可选 Type 过滤。不同 Scope 不自动继承，需要多个归属时分别调用，由 Context 合并。

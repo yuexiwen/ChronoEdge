@@ -1,6 +1,6 @@
 # Task Contracts 类图
 
-本图展示 [Contracts/Management/Tasks](../../HanyingAgent/SRC/Contracts/Management/Tasks/Tasks.md)
+本图展示 [Contracts/Management/Tasks](../../HyAgent/SRC/Contracts/Management/Tasks/Tasks.md)
 中的公共接口、请求、响应与业务模型，并补充任务管理与存储实现的关系。
 
 图中接口返回值省略外层 `Task<T>`；所有接口方法均为异步方法，
@@ -220,11 +220,11 @@ classDiagram
 
 | 文件                                                                                                          | 职责                                                |
 | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| [InMemoryUserStore.cs](../../HanyingAgent/SRC/Infrastructure/Persistence/InMemoryUserStore.cs)                 | 仅实现 IUserStore。                                 |
-| [InMemorySessionStore.cs](../../HanyingAgent/SRC/Infrastructure/Persistence/InMemorySessionStore.cs)           | 仅实现 ISessionStore，管理会话及 TurnLease。        |
-| [InMemoryConversationStore.cs](../../HanyingAgent/SRC/Infrastructure/Persistence/InMemoryConversationStore.cs) | 仅实现 IConversationStore，管理消息与历史分页。     |
-| [InMemoryTaskStore.cs](../../HanyingAgent/SRC/Infrastructure/Persistence/InMemoryTaskStore.cs)                 | 仅实现 ITaskStore，管理任务状态、结果及分页。       |
-| [InMemoryAgentState.cs](../../HanyingAgent/SRC/Infrastructure/Persistence/InMemoryAgentState.cs)               | 内部共享集合、锁及归属校验，不实现任何 Store 接口。 |
+| [InMemoryUserStore.cs](../../HyAgent/SRC/Infrastructure/Persistence/InMemoryUserStore.cs)                 | 仅实现 IUserStore。                                 |
+| [InMemorySessionStore.cs](../../HyAgent/SRC/Infrastructure/Persistence/InMemorySessionStore.cs)           | 仅实现 ISessionStore，管理会话及 TurnLease。        |
+| [InMemoryConversationStore.cs](../../HyAgent/SRC/Infrastructure/Persistence/InMemoryConversationStore.cs) | 仅实现 IConversationStore，管理消息与历史分页。     |
+| [InMemoryTaskStore.cs](../../HyAgent/SRC/Infrastructure/Persistence/InMemoryTaskStore.cs)                 | 仅实现 ITaskStore，管理任务状态、结果及分页。       |
+| [InMemoryAgentState.cs](../../HyAgent/SRC/Infrastructure/Persistence/InMemoryAgentState.cs)               | 内部共享集合、锁及归属校验，不实现任何 Store 接口。 |
 
 这是四个独立 Store 类，不再使用 partial 或实现所有接口的组合类。
 管理器直接注入各自的存储接口，Store 之间不相互持有或调用。
@@ -256,7 +256,7 @@ Infrastructure/Persistence
 - `TaskStatus`：任务状态；定义的状态不代表当前执行策略全部支持。
 - `TaskResult`：任务最终结果，可包含回答或错误，回答文本不等于任务成功。
 - `ITaskManager`：外部操作任务的公共协议；具体实现见
-  [LocalTaskManager](../../HanyingAgent/SRC/Runtime/Management/Tasks/LocalTaskManager.cs)。
+  [LocalTaskManager](../../HyAgent/SRC/Runtime/Management/Tasks/LocalTaskManager.cs)。
 - 提交返回接受快照，不等待最终结果；取消返回请求后的快照，不保证执行已经停止。
 - 当前 Direct 实现不支持补充输入、等待用户或工具执行；
   `WaitForResultAsync` 是本地管理器的辅助方法，不在当前公共接口中。

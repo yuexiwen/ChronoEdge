@@ -62,9 +62,9 @@ Management/Tasks
 
 ### 当前已完成的调整
 
-- [DialogueOrchestrator](../../HanyingAgent/SRC/Runtime/Agent/Orchestration/DialogueOrchestrator.cs)
+- [DialogueOrchestrator](../../HyAgent/SRC/Runtime/Agent/Orchestration/DialogueOrchestrator.cs)
   保留输入保存、历史候选读取、用户 Memory 读取、执行调用与回复保存。
-- [DirectExecutor](../../HanyingAgent/SRC/Runtime/Agent/Execution/DirectExecutor.cs)
+- [DirectExecutor](../../HyAgent/SRC/Runtime/Agent/Execution/DirectExecutor.cs)
   注入 IContextBuilder，接收 BuildContextRequest，构造 ModelInvocation 后调用一次模型。
 - 当前复用已有 BuildContextRequest，没有预建通用执行请求、执行器工厂或 ReAct 实现。
 - WaitingForModel 回调仍在 Context 构造成功后、模型调用前触发。

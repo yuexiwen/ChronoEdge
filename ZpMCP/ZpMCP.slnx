@@ -1,6 +1,0 @@
-<Solution>
-  <Folder Name="/TEST/">
-    <Project Path="TEST/ZpMCP.Tests.csproj" />
-  </Folder>
-  <Project Path="ZpMCP.Server.csproj" />
-</Solution>

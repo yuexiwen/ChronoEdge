@@ -1,7 +1,0 @@
-<Solution>
-  <Folder Name="/TEST/">
-    <Project Path="TEST/HyAgent.McpTestServer/HyAgent.McpTestServer.csproj" />
-    <Project Path="TEST/HyAgent.Tests/HyAgent.Tests.csproj" />
-  </Folder>
-  <Project Path="HyAgent.csproj" />
-</Solution>

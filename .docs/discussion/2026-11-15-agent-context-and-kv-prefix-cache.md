@@ -3,7 +3,7 @@
 讨论日期：2026-11-15
 
 本文整理从 Agent 的职责理解，到应用与推理服务的边界、Token 计量、前缀缓存原理及相关算法练习的讨论。
-这是学习记录，不表示 HyAgent 已实现 KV 缓存或语义回答缓存。
+这是学习记录，不表示 HYingAgent 已实现 KV 缓存或语义回答缓存。
 
 ## 一、从对 Agent 的理解开始
 
@@ -258,7 +258,7 @@ Redis 等还可用于精确请求的回答缓存，缓存键及失效策略由�
 
 - 云端：使用模型 API 的 Prompt Caching 能力，按产品规则配置。
 - 自建：vLLM 是明确支持自动前缀缓存的推理引擎之一。
-- 当前 HyAgent：继续使用 Ollama，不为缓存另加数据库；
+- 当前 HYingAgent：继续使用 Ollama，不为缓存另加数据库；
   是否跨请求复用及效果如何，需要针对实际版本、模型和请求验证。
 
 KV 管理与模型执行、内存管理紧密结合，通常不是可接到任意 LLM API 前面的独立缓存产品。
@@ -302,7 +302,7 @@ Agent 管理信息与行动，推理引擎管理计算。
 前缀缓存解决重复计算效率问题，不替代 Memory、Conversation 或 Context。
 
 当前优先掌握 Session / Conversation、Memory / Context、Task / Orchestration 和受控工具闭环。
-KV 内部实现暂不作为 HyAgent 的工作项。
+KV 内部实现暂不作为 HYingAgent 的工作项。
 以后优化延迟和费用时，再研究缓存命中与请求组织即可。
 
 ## 参考资料

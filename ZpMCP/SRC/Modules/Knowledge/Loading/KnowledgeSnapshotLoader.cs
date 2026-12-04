@@ -6,6 +6,7 @@ using ZpMCP.Server.Modules.Knowledge.Models;
 
 namespace ZpMCP.Server.Modules.Knowledge.Loading;
 
+/// <summary>Materializes JSON and optional search files into a detached knowledge snapshot.</summary>
 public sealed class KnowledgeSnapshotLoader : IIndexLoader<KnowledgeIndexData>
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -21,6 +22,7 @@ public sealed class KnowledgeSnapshotLoader : IIndexLoader<KnowledgeIndexData>
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public async Task<IndexLoadResult<KnowledgeIndexData>> LoadAsync(string snapshotDirectoryPath, CancellationToken cancellationToken = default)
     {
         var errors = new List<string>();

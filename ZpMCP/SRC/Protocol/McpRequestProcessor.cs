@@ -8,6 +8,7 @@ using ZpMCP.Server.Protocol;
 
 namespace ZpMCP.Server.Protocol;
 
+/// <summary>Dispatches supported MCP methods and maps tool outcomes into JSON-RPC responses.</summary>
 public sealed class McpRequestProcessor : IMcpRequestProcessor
 {
     private const string ProtocolVersion = "2024-11-05";
@@ -30,6 +31,7 @@ public sealed class McpRequestProcessor : IMcpRequestProcessor
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public async Task<JsonRpcResponse?> ProcessAsync(JsonRpcRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -5,6 +5,7 @@ using ZpMCP.Server.Modules.Knowledge.Repository.Abstractions;
 
 namespace ZpMCP.Server.Modules.Knowledge.Tools.Handlers;
 
+/// <summary>Exposes knowledge-item discovery within one repository section.</summary>
 public sealed class ListSectionItemsToolHandler : IMcpToolHandler
 {
     private readonly IKnowledgeIndexRepository _repository;
@@ -15,10 +16,12 @@ public sealed class ListSectionItemsToolHandler : IMcpToolHandler
         _repository = repository;
     }
 
+    /// <inheritdoc />
     public McpToolDefinition Definition => new()
     {
         Name = KnowledgeToolNames.ListSectionItems,
-        Description = "List all knowledge items under one repository section.",
+        Description = "Discover item identifiers, summaries, and document references within a repository section. " +
+            "Use the identifiers with get_item_detail. Returns Found=false and no items when the repository or section is missing.",
         Parameters =
         [
             new McpToolParameterDefinition
@@ -26,18 +29,19 @@ public sealed class ListSectionItemsToolHandler : IMcpToolHandler
                 Name = "repoId",
                 Type = "string",
                 Required = true,
-                Description = "Repository identifier."
+                Description = "Non-empty, exact, case-sensitive repository identifier from list_repositories."
             },
             new McpToolParameterDefinition
             {
                 Name = "section",
                 Type = "string",
                 Required = true,
-                Description = "Knowledge section name, e.g. modules or architecture."
+                Description = "Non-empty, exact, case-sensitive section name from list_repo_sections, such as modules or architecture."
             }
         ]
     };
 
+    /// <inheritdoc />
     public Task<McpToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
         if (!TryGetRequiredString(arguments, "repoId", out var repoId, out var error))

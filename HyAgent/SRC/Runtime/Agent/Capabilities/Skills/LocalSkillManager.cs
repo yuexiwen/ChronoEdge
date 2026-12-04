@@ -7,6 +7,8 @@ using YamlDotNet.RepresentationModel;
 
 namespace HyAgent.Runtime.Agent.Capabilities.Skills;
 
+/// <summary>Loads a bounded local skill catalog for discovery and instruction retrieval.</summary>
+/// <remarks>Catalog contents are frozen after initialization; loading a skill does not execute its instructions.</remarks>
 public sealed partial class LocalSkillManager : ISkillManager
 {
     private readonly string? _directory;
@@ -37,6 +39,9 @@ public sealed partial class LocalSkillManager : ISkillManager
         _logger = logger;
     }
 
+    /// <summary>Validates all configured skill files and atomically publishes the complete catalog.</summary>
+    /// <param name="cancellationToken">A token used to cancel initialization.</param>
+    /// <returns>A task that completes after publication; repeated successful initialization is a no-op.</returns>
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await _initialization.WaitAsync(cancellationToken);
@@ -94,6 +99,7 @@ public sealed partial class LocalSkillManager : ISkillManager
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<SkillDefinition>> ListDefinitionsAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -104,6 +110,7 @@ public sealed partial class LocalSkillManager : ISkillManager
         return Task.FromResult(definitions);
     }
 
+    /// <inheritdoc />
     public Task<SkillDocument> LoadAsync(string skillName, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

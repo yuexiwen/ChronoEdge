@@ -4,8 +4,16 @@ using HyAgent.Contracts.Management.Users.Models;
 
 namespace HyAgent.Contracts.Agent.Capabilities.Memory.Models;
 
+/// <summary>Defines an exact ownership key without specifying retention or granting access.</summary>
 public sealed record MemoryOwner
 {
+    /// <summary>Creates an ownership key with only the identifiers required by its scope.</summary>
+    /// <param name="scope">The ownership scope.</param>
+    /// <param name="sessionId">Required for Task and Session scopes; otherwise null.</param>
+    /// <param name="taskId">Required only for Task scope.</param>
+    /// <param name="userId">Required only for User scope.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The scope is not defined.</exception>
+    /// <exception cref="ArgumentException">Identifiers are blank or do not match the scope.</exception>
     public MemoryOwner(
         MemoryScope scope,
         SessionId? sessionId = null,
@@ -69,11 +77,15 @@ public sealed record MemoryOwner
         UserId = userId;
     }
 
+    /// <summary>Gets the ownership scope; Global scope has no owner IDs.</summary>
     public MemoryScope Scope { get; }
 
+    /// <summary>Gets the session identifier for Task or Session scope, or null otherwise.</summary>
     public SessionId? SessionId { get; }
 
+    /// <summary>Gets the task identifier for Task scope, or null otherwise.</summary>
     public TaskId? TaskId { get; }
 
+    /// <summary>Gets the user identifier for User scope, or null otherwise.</summary>
     public UserId? UserId { get; }
 }

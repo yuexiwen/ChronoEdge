@@ -12,6 +12,7 @@ using TaskStatus = HyAgent.Contracts.Management.Tasks.Models.TaskStatus;
 
 namespace HyAgent.Runtime.Agent.Capabilities.Tools;
 
+/// <summary>Validates local tool calls, prevents call-ID reuse, and normalizes bounded inline results.</summary>
 public sealed class LocalToolManager : IToolManager
 {
     private const int MaxOutputCharacters = 8192;
@@ -56,6 +57,7 @@ public sealed class LocalToolManager : IToolManager
         }
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<ToolDefinition>> ListDefinitionsAsync(
         ListToolDefinitionsRequest request, CancellationToken cancellationToken)
     {
@@ -80,6 +82,7 @@ public sealed class LocalToolManager : IToolManager
             .ToArray();
     }
 
+    /// <inheritdoc />
     public async Task<ToolObservation> InvokeAsync(
         InvokeToolRequest request, CancellationToken cancellationToken)
     {

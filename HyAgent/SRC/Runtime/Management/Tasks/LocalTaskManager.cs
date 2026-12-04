@@ -15,6 +15,13 @@ using TaskStatus = HyAgent.Contracts.Management.Tasks.Models.TaskStatus;
 
 namespace HyAgent.Runtime.Management.Tasks;
 
+/// <summary>Accepts local background tasks, exposes their lifecycle, and coordinates host shutdown.</summary>
+/// <param name="store">The business-task persistence boundary.</param>
+/// <param name="identity">The current trusted local caller.</param>
+/// <param name="scopeFactory">Creates isolated dependency scopes for background executions.</param>
+/// <param name="options">The direct-execution configuration.</param>
+/// <param name="clock">The source of UTC lifecycle timestamps.</param>
+/// <param name="logger">The lifecycle and failure logger.</param>
 public sealed class LocalTaskManager(
     ITaskStore store,
     LocalUserContext identity,
@@ -27,6 +34,9 @@ public sealed class LocalTaskManager(
     private readonly Dictionary<TaskId, ExecutionHandle> _running = new();
     private bool _accepting;
 
+    /// <summary>Enables new task submissions without starting any agent work.</summary>
+    /// <param name="cancellationToken">A token checked before enabling submissions.</param>
+    /// <returns>A completed task after submissions are enabled.</returns>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,6 +47,7 @@ public sealed class LocalTaskManager(
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public async Task<TaskInfo> SubmitAsync(SubmitTaskRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -61,12 +72,14 @@ public sealed class LocalTaskManager(
         }
     }
 
+    /// <inheritdoc />
     public async Task<TaskInfo?> GetAsync(TaskId taskId, CancellationToken cancellationToken)
     {
         ValidateId(taskId);
         return store.GetTask(taskId, await identity.GetUserIdAsync(cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<TaskListResponse> ListBySessionAsync(
         ListSessionTasksRequest request, CancellationToken cancellationToken)
     {
@@ -79,12 +92,14 @@ public sealed class LocalTaskManager(
         return store.ListTasks(request, await identity.GetUserIdAsync(cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<TaskResult?> GetResultAsync(TaskId taskId, CancellationToken cancellationToken)
     {
         ValidateId(taskId);
         return store.GetTaskResult(taskId, await identity.GetUserIdAsync(cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<TaskInfo> ProvideInputAsync(
         ProvideTaskInputRequest request, CancellationToken cancellationToken)
     {
@@ -94,6 +109,7 @@ public sealed class LocalTaskManager(
         throw new NotSupportedException("Waiting for user input is not supported by the Direct task strategy.");
     }
 
+    /// <inheritdoc />
     public async Task<TaskInfo> CancelAsync(TaskId taskId, CancellationToken cancellationToken)
     {
         ValidateId(taskId);
@@ -113,6 +129,13 @@ public sealed class LocalTaskManager(
         return snapshot;
     }
 
+    /// <summary>Waits for a local execution to finish and retrieves its saved terminal result.</summary>
+    /// <param name="taskId">The business task accessible to the caller.</param>
+    /// <param name="cancellationToken">Cancels only this wait, not the underlying execution.</param>
+    /// <returns>The saved terminal result, which may indicate failure or cancellation.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// An unfinished task has no execution handle, or execution stopped without saving a result.
+    /// </exception>
     public async Task<TaskResult> WaitForResultAsync(TaskId taskId, CancellationToken cancellationToken)
     {
         ValidateId(taskId);
@@ -133,6 +156,9 @@ public sealed class LocalTaskManager(
             ?? throw new InvalidOperationException("Task stopped without a terminal result.");
     }
 
+    /// <summary>Stops accepting work, requests cancellation, and waits for running tasks to finish cleanup.</summary>
+    /// <param name="cancellationToken">Limits the shutdown wait; it does not forcibly terminate executions.</param>
+    /// <returns>A task that completes after the tracked executions stop.</returns>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         Task[] work;

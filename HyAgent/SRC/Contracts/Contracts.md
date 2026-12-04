@@ -1,5 +1,7 @@
 # Contracts
 
+English XML documentation follows the shared [documentation guide](../../../.docs/Documentation.md).
+
 ## 功能与定位
 
 定义模块之间稳定的公共协议，包括强类型 ID、不可变数据模型、操作请求、结果和异步能力接口。

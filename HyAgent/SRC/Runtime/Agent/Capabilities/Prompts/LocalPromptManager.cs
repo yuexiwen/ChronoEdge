@@ -8,6 +8,8 @@ using YamlDotNet.RepresentationModel;
 
 namespace HyAgent.Runtime.Agent.Capabilities.Prompts;
 
+/// <summary>Loads a bounded local prompt catalog and renders literal string substitutions.</summary>
+/// <remarks>Catalog contents are frozen after initialization; rendering does not reread files.</remarks>
 public sealed partial class LocalPromptManager : IPromptManager
 {
     private readonly string? _directory;
@@ -42,6 +44,9 @@ public sealed partial class LocalPromptManager : IPromptManager
         _logger = logger;
     }
 
+    /// <summary>Validates all configured prompt files and atomically publishes the complete catalog.</summary>
+    /// <param name="cancellationToken">A token used to cancel initialization.</param>
+    /// <returns>A task that completes after publication; repeated successful initialization is a no-op.</returns>
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await _initialization.WaitAsync(cancellationToken);
@@ -99,6 +104,7 @@ public sealed partial class LocalPromptManager : IPromptManager
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<PromptDefinition>> ListDefinitionsAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -108,6 +114,7 @@ public sealed partial class LocalPromptManager : IPromptManager
         return Task.FromResult(definitions);
     }
 
+    /// <inheritdoc />
     public Task<RenderedPrompt> RenderAsync(
         string promptName, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

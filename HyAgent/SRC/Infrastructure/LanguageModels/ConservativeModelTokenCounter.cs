@@ -32,6 +32,7 @@ public sealed class ConservativeModelTokenCounter : IModelTokenCounter
         _safetyMarginTokens = safetyMarginTokens;
     }
 
+    /// <inheritdoc />
     public ModelTokenBudget GetBudget(ModelOptions? options)
     {
         var modelName = options?.ModelName ?? _modelName;
@@ -48,6 +49,7 @@ public sealed class ConservativeModelTokenCounter : IModelTokenCounter
         return new ModelTokenBudget(modelName, _contextWindowTokens, output, _safetyMarginTokens, IsEstimate: true);
     }
 
+    /// <inheritdoc />
     public long CountInputTokens(IReadOnlyList<ModelMessage> messages)
     {
         ArgumentNullException.ThrowIfNull(messages);

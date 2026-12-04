@@ -1,5 +1,7 @@
 # HyAgent
 
+English code and API documentation follows the shared [documentation guide](../.docs/Documentation.md).
+
 ## 功能与定位
 
 面向学习的 Agent Runtime，采用单个 .NET 10 Console Project、单进程的模块化单体结构，通过明确契约为后续远程适配保留边界。

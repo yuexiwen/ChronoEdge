@@ -6,6 +6,8 @@ using ZpMCP.Server.IndexRuntime.Models;
 
 namespace ZpMCP.Server.IndexRuntime.Sources.FileSystem;
 
+/// <summary>Discovers snapshot directories named with the <c>yyyy-MM-ddTHHmmssZ</c> pattern.</summary>
+/// <remarks>Directory-name matching does not validate timestamps or snapshot contents.</remarks>
 public sealed class FileSystemSnapshotLocator : ISnapshotLocator
 {
     // This file-system strategy selects timestamp-named snapshot directories.
@@ -26,6 +28,7 @@ public sealed class FileSystemSnapshotLocator : ISnapshotLocator
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<SnapshotCandidate> ListCandidates(string snapshotRootPath)
     {
         var resolvedRoot = _pathResolver.ResolvePath(snapshotRootPath);
@@ -53,6 +56,7 @@ public sealed class FileSystemSnapshotLocator : ISnapshotLocator
         return candidates;
     }
 
+    /// <inheritdoc />
     public SnapshotCandidate? ResolveLatest(string snapshotRootPath)
     {
         var candidates = ListCandidates(snapshotRootPath);

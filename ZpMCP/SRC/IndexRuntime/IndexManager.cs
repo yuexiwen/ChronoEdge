@@ -4,6 +4,8 @@ using ZpMCP.Server.IndexRuntime.Models;
 
 namespace ZpMCP.Server.IndexRuntime;
 
+/// <summary>Validates and loads candidates before publishing complete active snapshots.</summary>
+/// <typeparam name="TData">The module-specific data loaded and published as one unit.</typeparam>
 public sealed class IndexManager<TData> : IIndexManager<TData> where TData : class
 {
     private readonly ISnapshotLocator _locator;
@@ -41,8 +43,10 @@ public sealed class IndexManager<TData> : IIndexManager<TData> where TData : cla
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public string IndexId => _options.IndexId;
 
+    /// <inheritdoc />
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         _logger.LogInformation(
@@ -68,12 +72,14 @@ public sealed class IndexManager<TData> : IIndexManager<TData> where TData : cla
         Activate(result.Snapshot!);
     }
 
+    /// <inheritdoc />
     public IndexSnapshot<TData> GetRequiredActiveSnapshot()
     {
         return _store.GetActive()
             ?? throw new InvalidOperationException($"No active snapshot is loaded for index '{IndexId}'. Call InitializeAsync first.");
     }
 
+    /// <inheritdoc />
     public IndexStatus GetStatus()
     {
         var snapshot = _store.GetActive();
@@ -88,11 +94,13 @@ public sealed class IndexManager<TData> : IIndexManager<TData> where TData : cla
         };
     }
 
+    /// <inheritdoc />
     public IReadOnlyList<SnapshotCandidate> ListAvailableSnapshots()
     {
         return _locator.ListCandidates(_options.SnapshotRootPath);
     }
 
+    /// <inheritdoc />
     public async Task<SnapshotSwitchResult> TrySwitchAsync(string snapshotId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);

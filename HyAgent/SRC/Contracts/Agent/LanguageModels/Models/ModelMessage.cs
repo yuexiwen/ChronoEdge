@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace HyAgent.Contracts.Agent.LanguageModels.Models;
 
+/// <summary>Represents provider-neutral model input discriminated by its serialized role.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "role")]
 [JsonDerivedType(typeof(ModelSystemMessage), "system")]
 [JsonDerivedType(typeof(ModelUserMessage), "user")]

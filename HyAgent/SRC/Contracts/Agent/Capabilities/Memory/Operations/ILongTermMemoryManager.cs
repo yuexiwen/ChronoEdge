@@ -8,6 +8,11 @@ namespace HyAgent.Contracts.Agent.Capabilities.Memory.Operations;
 /// </summary>
 public interface ILongTermMemoryManager : IMemoryWriter
 {
+    /// <summary>Searches indexed long-term memories within the requested ownership boundary.</summary>
+    /// <param name="query">The search text, owner, optional type filter, and result limit.</param>
+    /// <param name="cancellationToken">A token used to cancel this search.</param>
+    /// <returns>Matching memories with implementation-specific relevance scores.</returns>
+    /// <remarks>No long-term memory implementation is currently provided by the local runtime.</remarks>
     Task<IReadOnlyList<MemorySearchResult>> SearchAsync(
         MemorySearchRequest query,
         CancellationToken cancellationToken);

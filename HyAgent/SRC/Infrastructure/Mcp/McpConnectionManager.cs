@@ -6,6 +6,8 @@ using ModelContextProtocol.Protocol;
 
 namespace HyAgent.Infrastructure.Mcp;
 
+/// <summary>Owns lazily created stdio MCP clients and serializes operations per configured server.</summary>
+/// <remarks>New requests can reconnect a closed client; failed tool calls are never automatically retried.</remarks>
 public sealed class McpConnectionManager : IHostedService, IAsyncDisposable, IDisposable
 {
     private readonly Dictionary<string, Connection> _connections = new(StringComparer.Ordinal);
@@ -35,6 +37,9 @@ public sealed class McpConnectionManager : IHostedService, IAsyncDisposable, IDi
         }
     }
 
+    /// <summary>Checks host startup without eagerly connecting to servers.</summary>
+    /// <param name="cancellationToken">A token checked before startup completes.</param>
+    /// <returns>A completed task when this manager is available.</returns>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -42,6 +47,9 @@ public sealed class McpConnectionManager : IHostedService, IAsyncDisposable, IDi
         return Task.CompletedTask;
     }
 
+    /// <summary>Begins connection cleanup and waits for it within the host's shutdown deadline.</summary>
+    /// <param name="cancellationToken">Cancels the cleanup wait, not the underlying cleanup operation.</param>
+    /// <returns>A task that completes when cleanup finishes or the wait is cancelled.</returns>
     public Task StopAsync(CancellationToken cancellationToken) => DisposeAsync().AsTask().WaitAsync(cancellationToken);
 
     // Serialize access per server so discovery, calls, connection creation and disposal cannot race.
@@ -114,6 +122,9 @@ public sealed class McpConnectionManager : IHostedService, IAsyncDisposable, IDi
         return client;
     }
 
+    /// <summary>Stops new operations, cancels in-flight access, and disposes connected clients.</summary>
+    /// <returns>The shared cleanup operation; repeated calls observe the same result.</returns>
+    /// <exception cref="AggregateException">One or more cancellation callbacks or client disposals failed.</exception>
     public ValueTask DisposeAsync()
     {
         lock (_disposeGate)
@@ -123,6 +134,7 @@ public sealed class McpConnectionManager : IHostedService, IAsyncDisposable, IDi
         }
     }
 
+    /// <summary>Synchronously waits for asynchronous connection cleanup.</summary>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     private async Task DisposeCoreAsync()

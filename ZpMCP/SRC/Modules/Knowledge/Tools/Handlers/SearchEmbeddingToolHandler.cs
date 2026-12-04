@@ -5,6 +5,7 @@ using ZpMCP.Server.Modules.Knowledge.Repository.Abstractions;
 
 namespace ZpMCP.Server.Modules.Knowledge.Tools.Handlers;
 
+/// <summary>Exposes ranked snapshot chunk search as an MCP tool.</summary>
 public sealed class SearchEmbeddingToolHandler : IMcpToolHandler
 {
     private readonly IKnowledgeIndexRepository _repository;
@@ -15,10 +16,13 @@ public sealed class SearchEmbeddingToolHandler : IMcpToolHandler
         _repository = repository;
     }
 
+    /// <inheritdoc />
     public McpToolDefinition Definition => new()
     {
         Name = KnowledgeToolNames.SearchEmbedding,
-        Description = "Search knowledge embeddings by semantic similarity and return ranked candidates.",
+        Description = "Find ranked knowledge chunks for a text query, optionally filtered by repository, section, or view. " +
+            "Uses a local deterministic pseudo-embedding plus lexical overlap, not a query embedding model. " +
+            "Returns chunk snippets and item identifiers for get_item_detail; multiple hits may refer to the same item.",
         Parameters =
         [
             new McpToolParameterDefinition
@@ -26,35 +30,36 @@ public sealed class SearchEmbeddingToolHandler : IMcpToolHandler
                 Name = "query",
                 Type = "string",
                 Required = true,
-                Description = "Free text query to search in embedding index."
+                Description = "Non-empty text to search for in the active snapshot's embedding chunks."
             },
             new McpToolParameterDefinition
             {
                 Name = "topK",
                 Type = "number",
                 Required = false,
-                Description = "Maximum number of ranked candidates to return."
+                Description = "Positive integer maximum number of ranked chunks to return. Defaults to 10."
             },
             new McpToolParameterDefinition
             {
                 Name = "repoId",
                 Type = "string",
                 Required = false,
-                Description = "Optional repository filter."
+                Description = "Optional exact, case-sensitive repository identifier from list_repositories. Omit for all repositories."
             },
             new McpToolParameterDefinition
             {
                 Name = "section",
                 Type = "string",
                 Required = false,
-                Description = "Optional section filter."
+                Description = "Optional exact, case-sensitive section name from list_repo_sections. Omit for all sections."
             },
             new McpToolParameterDefinition
             {
                 Name = "viewTypes",
                 Type = "array",
                 Required = false,
-                Description = "Optional view type filters (name, summary, content).",
+                Description = "Optional case-insensitive view filters, typically name, summary, or content. " +
+                    "Omit or pass an empty array for all views.",
                 ItemType = "string"
             },
             new McpToolParameterDefinition
@@ -62,11 +67,12 @@ public sealed class SearchEmbeddingToolHandler : IMcpToolHandler
                 Name = "minScore",
                 Type = "number",
                 Required = false,
-                Description = "Optional minimum score threshold in [0,1]."
+                Description = "Inclusive minimum weighted ranking score in [0,1]. Defaults to 0. Scores are not probabilities."
             }
         ]
     };
 
+    /// <inheritdoc />
     public Task<McpToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
         if (!TryGetRequiredString(arguments, "query", out var query, out var error))

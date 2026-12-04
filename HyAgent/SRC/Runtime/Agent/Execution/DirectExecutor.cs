@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace HyAgent.Runtime.Agent.Execution;
 
+/// <summary>Builds context and interprets one model response without a tool loop or automatic retry.</summary>
 public sealed class DirectExecutor
 {
     private readonly IContextBuilder _contextBuilder;
@@ -30,6 +31,12 @@ public sealed class DirectExecutor
         _logger = logger;
     }
 
+    /// <summary>Executes one model request without persisting a terminal business-task result.</summary>
+    /// <param name="request">The context candidates and limits for this execution.</param>
+    /// <param name="cancellationToken">A token used to cancel context building and model invocation.</param>
+    /// <param name="waitingForModel">An optional callback invoked after context building, before the model call.</param>
+    /// <returns>An interpreted outcome that may represent incomplete, refused, or unsupported output.</returns>
+    /// <remarks>Dependency failures and cancellation propagate to the caller rather than becoming delivered answers.</remarks>
     public async Task<ExecutionOutcome> ExecuteAsync(
         BuildContextRequest request,
         CancellationToken cancellationToken,

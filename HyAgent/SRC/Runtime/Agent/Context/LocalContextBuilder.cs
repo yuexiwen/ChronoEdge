@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HyAgent.Runtime.Agent.Context;
 
+/// <summary>Selects complete history turns and memory records under shared token and UTF-16 limits.</summary>
 public sealed class LocalContextBuilder : IContextBuilder
 {
     public const int DefaultMaxInputCharacters = 32_000;
@@ -43,6 +44,7 @@ public sealed class LocalContextBuilder : IContextBuilder
         _logger = logger ?? NullLogger<LocalContextBuilder>.Instance;
     }
 
+    /// <inheritdoc />
     public Task<ModelInvocation> BuildAsync(
         BuildContextRequest request,
         CancellationToken cancellationToken)

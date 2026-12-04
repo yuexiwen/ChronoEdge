@@ -5,6 +5,7 @@ using ZpMCP.Server.Modules.Knowledge.Repository.Abstractions;
 
 namespace ZpMCP.Server.Modules.Knowledge.Tools.Handlers;
 
+/// <summary>Exposes a knowledge item's stored backing document as an MCP tool.</summary>
 public sealed class GetItemDetailToolHandler : IMcpToolHandler
 {
     private readonly IKnowledgeIndexRepository _repository;
@@ -15,10 +16,12 @@ public sealed class GetItemDetailToolHandler : IMcpToolHandler
         _repository = repository;
     }
 
+    /// <inheritdoc />
     public McpToolDefinition Definition => new()
     {
         Name = KnowledgeToolNames.GetItemDetail,
-        Description = "Get the full detail of one knowledge item by repoId, section, and itemId.",
+        Description = "Read a knowledge item's full backing document using identifiers from browsing or search. " +
+            "Returns metadata and content, or Found=false when the item or backing document is missing.",
         Parameters =
         [
             new McpToolParameterDefinition
@@ -26,25 +29,26 @@ public sealed class GetItemDetailToolHandler : IMcpToolHandler
                 Name = "repoId",
                 Type = "string",
                 Required = true,
-                Description = "Repository identifier."
+                Description = "Non-empty, exact, case-sensitive repository identifier from list_repositories or search_embedding."
             },
             new McpToolParameterDefinition
             {
                 Name = "section",
                 Type = "string",
                 Required = true,
-                Description = "Knowledge section name."
+                Description = "Non-empty, exact, case-sensitive section name from list_repo_sections or search_embedding."
             },
             new McpToolParameterDefinition
             {
                 Name = "itemId",
                 Type = "string",
                 Required = true,
-                Description = "Knowledge item identifier under the given section."
+                Description = "Non-empty, exact, case-sensitive item identifier from list_section_items or search_embedding."
             }
         ]
     };
 
+    /// <inheritdoc />
     public Task<McpToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
         if (!TryGetRequiredString(arguments, "repoId", out var repoId, out var error))

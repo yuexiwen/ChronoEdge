@@ -19,6 +19,14 @@ using Microsoft.Extensions.Logging;
 
 namespace HyAgent.Runtime.Agent.Orchestration;
 
+/// <summary>Records a user turn, selects history and working memory, and saves direct model output.</summary>
+/// <param name="sessions">The local session manager used for standalone turn exclusion.</param>
+/// <param name="conversations">The owner-scoped conversation history.</param>
+/// <param name="window">The history candidate selector.</param>
+/// <param name="memory">The working-memory reader for the current user.</param>
+/// <param name="executor">The single-invocation execution strategy.</param>
+/// <param name="identity">The current trusted local caller.</param>
+/// <param name="logger">The dialogue lifecycle logger.</param>
 public sealed class DialogueOrchestrator(
     LocalSessionManager sessions,
     IConversationManager conversations,
@@ -28,6 +36,14 @@ public sealed class DialogueOrchestrator(
     LocalUserContext identity,
     ILogger<DialogueOrchestrator> logger)
 {
+    /// <summary>Runs a standalone turn while holding the session's execution lease.</summary>
+    /// <param name="request">The session, user input, trusted instructions, and context limits.</param>
+    /// <param name="cancellationToken">A token used to cancel reads, execution, and history writes.</param>
+    /// <returns>The interpreted execution outcome after recording supported assistant content.</returns>
+    /// <remarks>
+    /// User input can remain recorded if a later phase fails. A history-write failure does not
+    /// trigger a second model invocation, and unsupported tool actions are not saved as text history.
+    /// </remarks>
     public async Task<ExecutionOutcome> RespondAsync(
         DialogueRequest request, CancellationToken cancellationToken) =>
         await RespondCoreAsync(request, null, null, cancellationToken);

@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/SRC/">
-    <Project Path="SRC/ZhangpingMCP.Common/ZhangpingMCP.Common.csproj" />
-    <Project Path="SRC/ZhangpingMCP.Server/ZhangpingMCP.Server.csproj" />
-  </Folder>
-  <Folder Name="/TEST/">
-    <Project Path="TEST/ZhangpingMCP.Tests/ZhangpingMCP.Tests.csproj" />
-  </Folder>
-</Solution>

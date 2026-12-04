@@ -176,8 +176,8 @@ IWorkingMemoryManager 同样继承 IMemoryWriter，仅增加自己的直接读�
 工作记忆的独立接口使用 `ListRecentAsync(MemoryReadRequest)` 返回 `MemoryItem` 列表，
 不接受检索 Query，也不返回相关性 Score。两种能力的完整契约见设计初稿第 13 节。
 契约目录分为 Models 和 Operations，请求与响应嵌套在 Operations 下，命名空间分别为
-`HanyingAgent.Contracts.Agent.Capabilities.Memory.Models`、`HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations`、
-`HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations.Requests` 和 `HanyingAgent.Contracts.Agent.Capabilities.Memory.Operations.Responses`；
+`HyAgent.Contracts.Agent.Capabilities.Memory.Models`、`HyAgent.Contracts.Agent.Capabilities.Memory.Operations`、
+`HyAgent.Contracts.Agent.Capabilities.Memory.Operations.Requests` 和 `HyAgent.Contracts.Agent.Capabilities.Memory.Operations.Responses`；
 本文示例省略对应 using，适配器实现按实际使用的类型导入。
 短期到长期的整合是提取、去重后创建新记忆，不再用修改 Scope 的 Promote 操作表达。
 
@@ -1226,7 +1226,7 @@ P99 = 1 s
 ## 13. 当前 Project 结构与远程演进
 
 2026-11-20 按 Management / Agent 同步整理实现与 Contracts，仍保持单 Project、单进程。
-当前模块目录位于 HanyingAgent/SRC，正式测试项目位于 HanyingAgent/TEST/HanyingAgent.Tests；
+当前模块目录位于 HyAgent/SRC，正式测试项目位于 HyAgent/TEST/HyAgent.Tests；
 Program.cs、项目文件、配置与 bin / obj 留在应用项目根目录。
 具体适配统一放在 Infrastructure，不提前增加 Remote Adapter 或 HTTP 入口。
 目录与命名空间同步迁移，但接口签名、JSON 数据形状和业务语义不因分组而改变。

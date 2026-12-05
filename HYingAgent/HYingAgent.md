@@ -14,7 +14,7 @@ WorkingMemory 已建立内部存储端口、正式 xUnit 测试项目、测试�
 Console 已通过 `/remember TEXT` 接入显式 User 级工作记忆写入，并在同一用户的后续对话中跨会话读取。
 数据不持久化，自动提取与评分、身份授权、容量治理和长期记忆仍未实现。
 已增加独立的 [stdio MCP 接入层](./SRC/Infrastructure/Mcp/Mcp.md)，提供固定 Server 配置、
-按 Server 复用连接的统一工具发现与调用入口；尚未接入 Agent 工具循环。
+按 Server 复用连接；显式映射并授权的远端工具可由 Agent 通过与本地工具相同的 ToolManager 调用。
 已增加独立的 [本地 Skill 模块](./SRC/Runtime/Agent/Capabilities/Skills/Skills.md)，
 启动时校验 SKILL.md 并建立快照，提供名称与描述发现和按名称加载正文；尚未接入 Agent 或 Context。
 独立的 [本地 Prompt 模块](./SRC/Runtime/Agent/Capabilities/Prompts/Prompts.md)

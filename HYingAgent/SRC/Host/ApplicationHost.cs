@@ -132,19 +132,22 @@ public static class ApplicationHost
         builder.Services.AddSingleton<McpToolClient>();
         builder.Services.AddHostedService(services => services.GetRequiredService<McpConnectionManager>());
         builder.Services.AddSingleton<ILocalTool, GetCurrentTimeTool>();
+        builder.Services.AddSingleton(services => new ToolCatalog(
+            services.GetServices<ILocalTool>().Select(ToolRegistration.Local)
+                .Concat(McpToolAdapter.Registrations(services.GetRequiredService<IOptions<McpSettings>>().Value,
+                    services.GetRequiredService<McpToolClient>()))));
         var executionSection = builder.Configuration.GetSection(AgentExecutionSettings.SectionName);
         builder.Services.AddOptions<AgentExecutionSettings>()
             .Bind(executionSection)
             .Validate(settings => Enum.GetNames<AgentExecutionMode>().Contains(settings.Mode, StringComparer.OrdinalIgnoreCase),
                 "Agent:Execution:Mode must be Direct or ReAct.")
-            .Validate<IEnumerable<ILocalTool>>((settings, tools) =>
+            .Validate<ToolCatalog>((settings, catalog) =>
             {
                 var configured = executionSection.GetSection(nameof(settings.AllowedTools));
-                var registered = tools.Select(tool => tool.Definition.Name).ToHashSet(StringComparer.Ordinal);
                 return string.IsNullOrEmpty(configured.Value) &&
                     configured.GetChildren().All(child => int.TryParse(child.Key, out int index) && index >= 0) &&
                     settings.AllowedTools is { } names &&
-                    names.All(name => !string.IsNullOrWhiteSpace(name) && registered.Contains(name)) &&
+                    names.All(name => !string.IsNullOrWhiteSpace(name) && catalog.Entries.ContainsKey(name)) &&
                     names.Distinct(StringComparer.Ordinal).Count() == names.Length;
             }, "Agent:Execution:AllowedTools must be an array of distinct, nonblank, exact registered tool names.")
             .ValidateOnStart();
@@ -153,7 +156,10 @@ public static class ApplicationHost
             var settings = services.GetRequiredService<IOptions<AgentExecutionSettings>>().Value;
             return new AgentExecutionPolicy(Enum.Parse<AgentExecutionMode>(settings.Mode, ignoreCase: true), settings.AllowedTools);
         });
-        builder.Services.AddSingleton<IToolManager, LocalToolManager>();
+        builder.Services.AddSingleton<IToolManager>(services => new LocalToolManager(
+            services.GetRequiredService<ToolCatalog>(), services.GetRequiredService<ITaskStore>(),
+            services.GetRequiredService<LocalUserContext>(), services.GetRequiredService<TimeProvider>(),
+            services.GetRequiredService<AgentExecutionPolicy>()));
         builder.Services.AddSingleton<IWorkingMemoryStore, InMemoryWorkingMemoryStore>();
         builder.Services.AddSingleton<IWorkingMemoryManager, LocalWorkingMemoryManager>();
         builder.Services.AddSingleton<IModelTokenCounter>(services =>

@@ -142,6 +142,7 @@ public sealed class ConsolePresentationTests
         {
             Ansi = AnsiSupport.No,
             ColorSystem = ColorSystemSupport.NoColors,
+            Enrichment = { UseDefaultEnrichers = false },
             Out = new AnsiConsoleOutput(output)
         });
         console.Profile.Width = width;

@@ -10,6 +10,9 @@
 # Visual Studio
 .vs/
 
+# Local index snapshots
+/.data/
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/

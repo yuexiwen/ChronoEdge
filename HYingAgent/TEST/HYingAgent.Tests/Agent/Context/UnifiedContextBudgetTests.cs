@@ -142,7 +142,8 @@ public sealed class UnifiedContextBudgetTests
     {
         var result = await Build(Request([
             new ModelUserMessage("previous"), new ModelAssistantMessage("answer", [])
-        ], [Item("a")]) with { MaxInputCharacters = "systemcurrent".Length });
+        ], [Item("a")]) with
+        { MaxInputCharacters = "systemcurrent".Length });
         Assert.Equal(2, result.Messages.Count);
     }
 

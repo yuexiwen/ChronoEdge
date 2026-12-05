@@ -791,7 +791,8 @@ public sealed class TaskTests
             var builder = ApplicationHost.CreateBuilder(["--Agent:SystemInstruction=system"]);
             builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
             {
-                ValidateScopes = true, ValidateOnBuild = true
+                ValidateScopes = true,
+                ValidateOnBuild = true
             }));
             builder.Logging.ClearProviders();
             builder.Logging.AddProvider(logs);

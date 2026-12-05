@@ -13,6 +13,14 @@ public sealed class McpServerOptions
     public int ConnectionTimeoutSeconds { get; set; } = 30;
     public int RequestTimeoutSeconds { get; set; } = 60;
     public McpStdioOptions Stdio { get; set; } = new();
+    /// <summary>Explicit agent-visible names and their remote tool names. Registration does not grant permission.</summary>
+    public List<McpToolMapping> Tools { get; set; } = [];
+}
+
+public sealed class McpToolMapping
+{
+    public string Alias { get; set; } = "";
+    public string RemoteName { get; set; } = "";
 }
 
 public sealed class McpStdioOptions

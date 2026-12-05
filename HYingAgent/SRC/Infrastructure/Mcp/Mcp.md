@@ -3,7 +3,7 @@
 ## 功能与定位
 
 独立的 stdio MCP 接入层。应用通过一个统一入口访问多个 Server，
-内部每个 Server 独立维护一个 SDK 连接；本期不接入 Agent、LocalToolManager 或 Console 命令。
+内部每个 Server 独立维护一个 SDK 连接；[适配器](./McpToolAdapter.cs)将显式配置的工具接入 Agent，无需新增 Console 命令。
 协议握手、传输和子进程管理使用官方 ModelContextProtocol.Core SDK，不自行实现 JSON-RPC。
 
 ## 组成
@@ -54,6 +54,44 @@ SDK 与 Server 的 stderr 日志可能包含外部程序提供的信息，不保
 
 ## 使用
 
+### Agent 调用 ZPingMCP
+
+先构建 ZPingMCP Release 并准备 Knowledge 快照。下面是 HYingAgent 配置示例；
+两个路径需替换为实际绝对路径，快照根目录指向包含各快照 ID 的目录。
+
+```json
+{
+  "Agent": {
+    "Execution": {
+      "Mode": "ReAct",
+      "AllowedTools": ["get_current_time", "knowledge_list_repositories"]
+    }
+  },
+  "Mcp": {
+    "Servers": [{
+      "Name": "zping",
+      "Stdio": {
+        "Command": "dotnet",
+        "Arguments": [
+          "C:\\ChronoEdge\\ZPingMCP\\bin\\Release\\net10.0\\ZPingMCP.Server.dll",
+          "--Server:SnapshotRootPath=C:\\ChronoEdge\\.data\\Knowledge"
+        ]
+      },
+      "Tools": [{ "Alias": "knowledge_list_repositories", "RemoteName": "list_repositories" }]
+    }]
+  }
+}
+```
+
+重启后可问：“请调用 knowledge_list_repositories，列出当前快照包含的仓库 ID。”
+Alias 必须与所有本地和远端公开名称互不重复；未列入 AllowedTools 的映射不会触发发现或执行。
+首次发现获准的别名时从 `tools/list` 取得描述与 Schema，成功后在进程内复用；缺失的远端工具明确报错。
+远端调用保留 Agent 的别名和调用 ID。`isError` 返回失败；成功优先保留 `structuredContent`，
+否则接受文本内容。空列表仍是成功；协议异常、断连或取消不自动重试。
+8192 字符限制针对传给 Agent 的内联结果，不是底层传输帧限制。
+
+### 直接使用基础设施客户端
+
 从 DI 解析 McpToolClient，显式传递取消令牌：
 
 ```csharp
@@ -81,8 +119,7 @@ CallToolAsync 返回原始 CallToolResult，保留 Content、StructuredContent �
   重复清理幂等；同时支持异步释放和现有 Host 的同步 Dispose。
 - 公共入口暂时依赖 MCP SDK 协议类型，属于基础设施 API，不是 Agent 公共契约。
   后续接入业务层时再增加适配，不把 SDK 类型直接带入 Agent 契约。
-- 本期没有 HTTP、认证、动态注册、用户身份隔离、sampling、elicitation、
-  Agent 工具调用循环或 MCP 到 ToolObservation 的映射。
+- 本期没有 HTTP、认证、动态注册、用户身份隔离、sampling 或 elicitation。
 
 测试使用[本地测试 Server](../../../TEST/HYingAgent.McpTestServer/Program.cs)
 和[接入测试](../../../TEST/HYingAgent.Tests/Infrastructure/Mcp/McpToolClientTests.cs)，不连接真实外部服务。

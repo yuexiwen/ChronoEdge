@@ -30,6 +30,64 @@ public sealed class LocalToolManagerTests
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 7, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task McpMappings_RouteAliasesAndPreserveSchemasResultsAndCallIdentity()
+    {
+        var server = Path.Combine(AppContext.BaseDirectory, "McpTestServer", "HYingAgent.McpTestServer.dll");
+        var builder = ApplicationHost.CreateBuilder([
+            "--Agent:Execution:Mode=ReAct", "--Mcp:Servers:0:Name=test", "--Mcp:Servers:0:Stdio:Command=dotnet",
+            $"--Mcp:Servers:0:Stdio:Arguments:0={server}", "--Agent:Execution:AllowedTools:0=get_current_time"
+        ]);
+        string[] names = ["identity", "echo", "failure"];
+        for (var i = 0; i < names.Length; i++)
+        {
+            builder.Configuration[$"Mcp:Servers:0:Tools:{i}:RemoteName"] = names[i];
+            builder.Configuration[$"Mcp:Servers:0:Tools:{i}:Alias"] = $"test_{names[i]}";
+            builder.Configuration[$"Agent:Execution:AllowedTools:{i + 1}"] = $"test_{names[i]}";
+        }
+        using var host = builder.Build();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = deadline.Token;
+        await host.StartAsync(token);
+        var (task, _) = await CreateTaskAsync(host.Services);
+        var manager = host.Services.GetRequiredService<IToolManager>();
+        var list = await manager.ListDefinitionsAsync(new(task.SessionId, task.Id), token);
+        Assert.Equal(new[] { "get_current_time", "test_echo", "test_failure", "test_identity" }, list.Select(t => t.Name));
+        using var schema = JsonDocument.Parse(list.Single(t => t.Name == "test_echo").InputJsonSchema);
+        Assert.True(schema.RootElement.GetProperty("properties").TryGetProperty("text", out _));
+        var request = Request(task, "test_identity");
+        var identity = await manager.InvokeAsync(request, token);
+        Assert.Equal(request.Call.Id, identity.CallId);
+        Assert.Equal("test_identity", identity.ToolName);
+        using var body = JsonDocument.Parse(identity.Summary);
+        Assert.True(body.RootElement.GetProperty("processId").GetInt32() > 0);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.InvokeAsync(request, token));
+
+        var echo = Request(task, "test_echo");
+        var result = await manager.InvokeAsync(echo with { Call = echo.Call with { ArgumentsJson = """{"text":"hello"}""" } }, token);
+        Assert.Equal("hello", result.Summary);
+        var failure = await manager.InvokeAsync(Request(task, "test_failure"), token);
+        Assert.Equal(ToolCallStatus.Failed, failure.Status);
+        Assert.Equal("Expected test failure.", failure.Error);
+        await host.StopAsync(token);
+    }
+
+    [Fact]
+    public async Task DeniedMcpMapping_DoesNotStartServerForDiscoveryOrInvocation()
+    {
+        using var host = ApplicationHost.CreateBuilder([
+            "--Agent:Execution:Mode=ReAct", "--Agent:Execution:AllowedTools:0=get_current_time",
+            "--Mcp:Servers:0:Name=offline", "--Mcp:Servers:0:Stdio:Command=nonexistent-hyingagent-mcp-server",
+            "--Mcp:Servers:0:Tools:0:Alias=remote_echo", "--Mcp:Servers:0:Tools:0:RemoteName=echo"
+        ]).Build();
+        await host.StartAsync();
+        var (task, _) = await CreateTaskAsync(host.Services);
+        var manager = host.Services.GetRequiredService<IToolManager>();
+        Assert.Equal("get_current_time", Assert.Single(await manager.ListDefinitionsAsync(new(task.SessionId, task.Id), default)).Name);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => manager.InvokeAsync(Request(task, "remote_echo"), default));
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task HostRegistration_TimeToolReturnsUtcAndCorrelatedObservation()
     {
         using var host = CreateHost();

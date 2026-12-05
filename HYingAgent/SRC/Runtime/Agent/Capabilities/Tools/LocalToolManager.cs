@@ -13,11 +13,11 @@ using TaskStatus = HYingAgent.Contracts.Management.Tasks.Models.TaskStatus;
 
 namespace HYingAgent.Runtime.Agent.Capabilities.Tools;
 
-/// <summary>Validates local tool calls, prevents call-ID reuse, and normalizes bounded inline results.</summary>
+/// <summary>Authorizes calls to registered targets, prevents call-ID reuse, and normalizes bounded inline results.</summary>
 public sealed class LocalToolManager : IToolManager
 {
     private const int MaxOutputCharacters = 8192;
-    private readonly Dictionary<string, Registration> _tools = new(StringComparer.Ordinal);
+    private readonly IReadOnlyDictionary<string, ToolRegistration> _tools;
     private readonly HashSet<ToolCallId> _calls = new();
     private readonly object _gate = new();
     private readonly ITaskStore _tasks;
@@ -28,8 +28,14 @@ public sealed class LocalToolManager : IToolManager
     public LocalToolManager(
         IEnumerable<ILocalTool> tools, ITaskStore tasks, LocalUserContext identity, TimeProvider clock,
         AgentExecutionPolicy policy)
+        : this(new ToolCatalog(tools.Select(ToolRegistration.Local)), tasks, identity, clock, policy)
     {
-        ArgumentNullException.ThrowIfNull(tools);
+    }
+
+    internal LocalToolManager(ToolCatalog catalog, ITaskStore tasks, LocalUserContext identity, TimeProvider clock,
+        AgentExecutionPolicy policy)
+    {
+        _tools = catalog.Entries;
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(clock);
@@ -38,28 +44,6 @@ public sealed class LocalToolManager : IToolManager
         _tasks = tasks;
         _identity = identity;
         _clock = clock;
-        foreach (var tool in tools)
-        {
-            ArgumentNullException.ThrowIfNull(tool);
-            var definition = tool.Definition;
-            ArgumentNullException.ThrowIfNull(definition);
-            ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name);
-            ArgumentException.ThrowIfNullOrWhiteSpace(definition.Description);
-            using var schema = JsonDocument.Parse(definition.InputJsonSchema);
-            if (schema.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                throw new ArgumentException("Tool input schemas must be JSON objects.", nameof(tools));
-            }
-            if (definition.Timeout is { } timeout &&
-                (timeout <= TimeSpan.Zero || timeout.TotalMilliseconds > uint.MaxValue - 1))
-            {
-                throw new ArgumentException("Tool timeout must fit a positive cancellation timer.", nameof(tools));
-            }
-            if (!_tools.TryAdd(definition.Name, new Registration(definition, tool)))
-            {
-                throw new ArgumentException($"Duplicate tool name: {definition.Name}.", nameof(tools));
-            }
-        }
     }
 
     /// <inheritdoc />
@@ -80,12 +64,15 @@ public sealed class LocalToolManager : IToolManager
                 }
             }
         }
-        return _tools.Values
-            .Where(item => _policy.Allows(item.Definition.Name) &&
-                (allowed is null || allowed.Contains(item.Definition.Name, StringComparer.Ordinal)))
-            .Select(item => item.Definition)
-            .OrderBy(item => item.Name, StringComparer.Ordinal)
-            .ToArray();
+        var definitions = new List<ToolDefinition>();
+        foreach (var entry in _tools.Values.OrderBy(item => item.Name, StringComparer.Ordinal))
+        {
+            if (_policy.Allows(entry.Name) && (allowed is null || allowed.Contains(entry.Name, StringComparer.Ordinal)))
+            {
+                definitions.Add(await entry.DescribeAsync(cancellationToken));
+            }
+        }
+        return definitions.ToArray();
     }
 
     /// <inheritdoc />
@@ -113,7 +100,8 @@ public sealed class LocalToolManager : IToolManager
                 throw new ArgumentException("Tool arguments must be a JSON object.", nameof(request));
             }
         }
-        cancellationToken.ThrowIfCancellationRequested();
+        var definition = await registration.DescribeAsync(cancellationToken);
+        await RequireActiveTaskAsync(request.SessionId, request.TaskId, cancellationToken);
         lock (_gate)
         {
             if (!_calls.Add(request.Call.Id))
@@ -124,12 +112,12 @@ public sealed class LocalToolManager : IToolManager
 
         // Keep the ID reserved even on failure: an exception does not prove that no action occurred.
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (registration.Definition.Timeout is { } timeout)
+        if (definition.Timeout is { } timeout)
         {
             cancellation.CancelAfter(timeout);
         }
         var started = Stopwatch.GetTimestamp();
-        var result = await registration.Tool.InvokeAsync(request, cancellation.Token);
+        var result = await registration.InvokeAsync(request, cancellation.Token);
         if (result is null || !Enum.IsDefined(result.Status) ||
             (result.Status == ToolCallStatus.Succeeded &&
                 (string.IsNullOrWhiteSpace(result.Content) || result.Error is not null)) ||
@@ -141,7 +129,7 @@ public sealed class LocalToolManager : IToolManager
         {
             throw new InvalidOperationException("Tool output exceeds the inline observation limit; artifact output is not implemented.");
         }
-        return new ToolObservation(request.Call.Id, registration.Definition.Name, result.Status,
+        return new ToolObservation(request.Call.Id, registration.Name, result.Status,
             result.Content ?? string.Empty, result.Error, null, _clock.GetUtcNow(), Stopwatch.GetElapsedTime(started));
     }
 
@@ -164,5 +152,4 @@ public sealed class LocalToolManager : IToolManager
         }
     }
 
-    private sealed record Registration(ToolDefinition Definition, ILocalTool Tool);
 }

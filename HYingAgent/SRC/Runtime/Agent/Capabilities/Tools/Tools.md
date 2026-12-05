@@ -34,7 +34,8 @@ Tools
 4. 在 Host 中注册 `AddSingleton<ILocalTool, YourTool>()`，无需修改 Manager 分发代码。
 
 Host 注册单例 IToolManager，并在启动时解析，重复名称会导致启动失败。
-Manager 持有构造时的定义快照；注册与权限不支持运行时动态变化。
+Manager 使用启动时固定的工具目录。本地定义立即验证；配置的 MCP 别名按需发现远端定义，成功后缓存。
+注册与权限不支持运行时动态变化，配置示例见 [MCP 适配器说明](../../../../Infrastructure/Mcp/Mcp.md)。
 Host 在启动时冻结 `Agent:Execution` 策略。Direct 模式不授予任何工具；ReAct 模式只授予
 `AllowedTools` 中按大小写精确匹配的已注册工具，默认列表为空。发现与实际调用均强制执行此策略。
 发现请求中的 `AllowedTools` 只能进一步缩小结果；即使猜中已注册名称也不能越权调用。

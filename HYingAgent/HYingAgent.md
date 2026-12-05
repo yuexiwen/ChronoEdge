@@ -7,7 +7,7 @@ English code and API documentation follows the shared [documentation guide](../.
 面向学习的 Agent Runtime，采用单个 .NET 10 Console Project、单进程的模块化单体结构，通过明确契约为后续远程适配保留边界。
 
 当前已定义 Session、Task、User、Conversation、Memory、Tools、LanguageModels 与 Context 契约；
-已实现工作记忆、Context Builder、Ollama 适配器，以及 Generic Host / DI 驱动的本地会话、有界多轮对话和后台 Direct 任务。
+已实现工作记忆、Context Builder、Ollama 适配器，以及 Generic Host / DI 驱动的本地会话、有界多轮对话和后台任务（默认 Direct，可配置 ReAct）。
 WorkingMemory 已建立内部存储端口、正式 xUnit 测试项目、测试用可控时钟，并实现进程内存 Store 和工作记忆 Manager。
 当前已分别验证 Store 与 Manager 的独立行为，并增加真实组合的跨层边界与并发测试。
 五步现已完成，内存版 WorkingMemory MVP 此前已通过统一验收：252 个正式测试全部通过，构建 0 警告、0 错误。
@@ -27,11 +27,11 @@ Context 五步最小版已完成：接口、纯文本请求组装、明确归属
 Context 阶段的历史统一验收：全项目 329 项测试通过、0 失败、0 跳过，解决方案构建 0 警告、0 错误。
 
 Ollama 适配器实现 ILanguageModelRuntime，使用 HttpClient 调用原生 /api/chat，支持纯文本非流式请求，
-映射结束原因与 Token 用量，工具及非法协议明确拒绝，不自动重试、下载或启动模型服务。
+映射结束原因与 Token 用量，支持原生结构化工具调用和结果回传，明确拒绝非法协议，不自动重试、下载或启动模型服务。
 2026-11-10 针对性验收：89 项模型适配测试与 77 项 Context 回归共 166 项通过，
 构建 0 警告、0 错误，并通过实际适配器调用本机 qwen2.5:1.5b 验证合成问题；其余 252 项历史测试本轮未重跑。
-模型调用能力通过任务编排、对话协调和 DirectExecutor 接入 Console；已有会话历史和最小任务生命周期，
-尚无 Agent 工具循环、等待用户或恢复。
+同一 Console 任务入口可通过 `Agent:Execution:Mode=ReAct` 与 `Agent:Execution:AllowedTools:0=get_current_time`
+启用一次本地时间工具往返；独立对话仍走 Direct。尚不支持等待用户或恢复。
 使用方式与限制见 [模型适配器](./SRC/Infrastructure/LanguageModels/LanguageModels.md)。
 
 ## 目录与职责

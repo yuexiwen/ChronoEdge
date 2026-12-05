@@ -7,12 +7,14 @@ using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations.Responses;
 using HYingAgent.Diagnostics;
+using HYingAgent.Contracts.Management.Sessions.Models;
+using HYingAgent.Contracts.Management.Tasks.Models;
 using Microsoft.Extensions.Logging;
 
 namespace HYingAgent.Runtime.Agent.Execution;
 
 /// <summary>Builds context and interprets one model response without a tool loop or automatic retry.</summary>
-public sealed class DirectExecutor
+public sealed class DirectExecutor : ITaskExecutor
 {
     private readonly IContextBuilder _contextBuilder;
     private readonly ILanguageModelRuntime _model;
@@ -86,7 +88,11 @@ public sealed class DirectExecutor
         }
     }
 
-    private static ExecutionOutcome InterpretResponse(ModelResponse response)
+    Task<ExecutionOutcome> ITaskExecutor.ExecuteTaskAsync(BuildContextRequest request, SessionId sessionId,
+        TaskId taskId, Action waitingForModel, Action waitingForTool, CancellationToken cancellationToken) =>
+        ExecuteAsync(request, cancellationToken, waitingForModel);
+
+    internal static ExecutionOutcome InterpretResponse(ModelResponse response)
     {
         if (response is null || response.ToolCalls is null || !Enum.IsDefined(response.FinishReason))
         {

@@ -3,7 +3,7 @@
 ## 功能与定位
 
 决定当前一次模型调用需要看到哪些信息，组装类型化 ModelInvocation。
-支持纯文本消息、工作记忆、统一的模型输入预算和总字符保护上限。
+支持纯文本历史、工作记忆、当前工具定义与调用/结果片段、统一的模型输入预算和总字符保护上限。
 当前 Token 计数为明确标识的保守估算，不是匹配模型 tokenizer 的精确计数。
 
 当前没有子目录，已有 [LocalContextBuilder](./LocalContextBuilder.cs)，实现
@@ -38,16 +38,17 @@ Builder 不依赖 Memory 或 Conversation 服务，调用方通过
   → 按 MemoryId 去重
   → UpdatedAt 降序、ID Ordinal 升序
   → 解析目标模型预算，预留输出和安全余量
-  → 检查必须保留的 System 与当前输入
+  → 检查必须保留的 System、当前输入、Tools 和 Continuation
   → 为 History / Memory 分配 75% / 25% 的可选预算
   → 两路各自选取后借用未使用份额
-  → System + 可选参考记忆 User 消息 + 选中的完整历史轮次 + 当前输入
+  → System + 可选参考记忆 User 消息 + 选中的完整历史轮次 + 当前输入 + Continuation
   → 校验最终 Token 估算和字符总量，记录省略数量
-  → ModelInvocation（Tools 为空）
+  → ModelInvocation（保留本次 Tools）
 ```
 
 - 原始序列只支持完整的非空白 User + 纯文本 Assistant 问答轮次，并以当前 User 结尾；不再追加 Task.Input。
 - 明确拒绝原始序列内的 System、Tool、Assistant 工具调用或未知消息类型，不静默丢弃。
+- 当前轮的工具调用与观察值通过独立的 Continuation 提供，按 ID 与工具名校验。定义、参数、调用 ID 和结果正文均占用预算，必需片段超限则拒绝整次构建。
 - 不访问记忆服务；传空 Memories 时不增加参考消息或规则。
 - 输入记忆与消息集合快照化；Assistant 的空工具列表独立快照化。
 - 编排层负责选择可信 Owner，Memory Manager 负责有效状态和到期过滤；
@@ -99,7 +100,7 @@ Memory Manager、ContextBuilder 和 DirectExecutor，显式读取当前用户最
 - 每次试选计入完整消息、参考规则、标题、JSON 元数据及转义，并在最终组装后再次校验。
 - 省略只影响本次上下文，不删除 Store 数据，不截断用户输入或记忆正文。
   日志记录选中历史轮数、记忆数、省略数、预算、输出预留和 TokenCountIsEstimate，不记录正文。
-- 必须保留的 System 与当前输入本身超限才明确失败；无效数据、协议、计数器错误仍明确传播，不通过省略隐藏。
+- 必须保留的 System、当前输入、定义与后续片段本身超限即明确失败；无效数据、协议、计数器错误仍明确传播，不通过省略隐藏。
 
 Token 能力通过 [IModelTokenCounter](../../../Contracts/Agent/LanguageModels/Operations/IModelTokenCounter.cs) 提供，
 由 Host 配置与模型适配器相同的模型名称和窗口大小。

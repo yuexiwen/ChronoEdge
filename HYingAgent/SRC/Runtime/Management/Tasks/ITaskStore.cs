@@ -21,6 +21,8 @@ public interface ITaskStore
     TaskInfo StartTask(TaskId id, UserId owner, DateTimeOffset now);
     /// <summary>Records that execution is waiting for a model, preserving pending cancellation.</summary>
     TaskInfo WaitForModel(TaskId id, UserId owner, DateTimeOffset now);
+    /// <summary>Records that the model requested a tool, preserving pending cancellation.</summary>
+    TaskInfo WaitForTool(TaskId id, UserId owner, DateTimeOffset now);
     /// <summary>Records a cancellation request without waiting for execution to stop.</summary>
     TaskInfo RequestCancellation(TaskId id, UserId owner, DateTimeOffset now, CancellationToken token);
     /// <summary>Saves a terminal result and releases the session; an existing terminal result is preserved.</summary>

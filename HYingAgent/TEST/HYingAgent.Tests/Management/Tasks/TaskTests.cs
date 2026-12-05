@@ -1,5 +1,10 @@
 using HYingAgent.Host.Console;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Requests;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Responses;
+using HYingAgent.Runtime.Agent.Capabilities.Tools;
 using System.Collections.Concurrent;
+using System.Text.Json;
 using HYingAgent.Contracts.Agent.Capabilities.Conversation.Models;
 using HYingAgent.Contracts.Agent.Capabilities.Conversation.Operations;
 using HYingAgent.Contracts.Agent.Capabilities.Conversation.Operations.Requests;
@@ -31,6 +36,118 @@ namespace HYingAgent.Tests.Management.Tasks;
 
 public sealed class TaskTests
 {
+    [Fact]
+    public async Task ConfiguredReact_UsesCorrelatedObservationWithoutPersistingIntermediateMessages()
+    {
+        var clock = new AdjustableClock();
+        var model = new ModelStub((input, _) =>
+        {
+            if (input.Messages.Last() is not ModelToolMessage result)
+            {
+                Assert.Equal("get_current_time", Assert.Single(input.Tools).Name);
+                return Task.FromResult(RequestTime());
+            }
+            var call = Assert.Single(Assert.IsType<ModelAssistantMessage>(input.Messages[^2]).ToolCalls);
+            Assert.Equal(call.Id, result.Observation.CallId);
+            using var content = JsonDocument.Parse(result.Observation.Summary);
+            var stamp = content.RootElement.GetProperty("utcTime").GetString();
+            Assert.Equal(clock.Now.ToString("O"), stamp);
+            Assert.Empty(input.Tools);
+            return Task.FromResult(new ModelResponse(stamp, [], ModelFinishReason.Stop));
+        });
+        await using var fixture = await Fixture.Create(model, services => services.AddSingleton<TimeProvider>(clock),
+            "--Agent:Execution:Mode=ReAct", "--Agent:Execution:AllowedTools:0=get_current_time");
+        var session = await fixture.NewSession();
+        var task = await fixture.Submit(session.Id, "Time?");
+        var result = await fixture.Wait(task.Id);
+        Assert.Equal(TaskStatus.Completed, result.Status);
+        Assert.Equal(clock.Now.ToString("O"), result.FinalAnswer);
+        Assert.Equal(2, model.Invocations.Count);
+        Assert.Equal(2, (await fixture.History(session.Id)).Items.Count);
+        await fixture.AssertIdle(session.Id);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task ConfiguredReact_RejectsBatchOrSecondToolRound(bool batch, int modelCalls)
+    {
+        var response = RequestTime();
+        if (batch)
+        {
+            response = response with { ToolCalls = [response.ToolCalls[0], response.ToolCalls[0]] };
+        }
+        await using var fixture = await Fixture.Create(new ModelStub((_, _) => Task.FromResult(response)), null,
+            "--Agent:Execution:Mode=ReAct", "--Agent:Execution:AllowedTools:0=get_current_time");
+        var session = await fixture.NewSession();
+        var result = await fixture.Wait((await fixture.Submit(session.Id, "Time?")).Id);
+        Assert.Equal(TaskStatus.Failed, result.Status);
+        Assert.Null(result.FinalAnswer);
+        Assert.Equal(modelCalls, fixture.Model.Invocations.Count);
+        Assert.Single((await fixture.History(session.Id)).Items);
+    }
+
+    [Fact]
+    public async Task ConfiguredReact_CannotInvokeRegisteredToolOutsideAllowlist()
+    {
+        var denied = new BlockingTool();
+        denied.Release.SetResult();
+        await using var fixture = await Fixture.Create(new ModelStub((_, _) =>
+            Task.FromResult(RequestTime(denied.Definition.Name))),
+            services => services.AddSingleton<ILocalTool>(denied),
+            "--Agent:Execution:Mode=ReAct", "--Agent:Execution:AllowedTools:0=get_current_time");
+        var session = await fixture.NewSession();
+        var task = await fixture.Submit(session.Id, "Use blocking");
+        var result = await fixture.Wait(task.Id);
+        Assert.Equal(TaskStatus.Failed, result.Status);
+        Assert.Null(result.FinalAnswer);
+        Assert.False(denied.Entered.Task.IsCompleted);
+        Assert.Single(fixture.Model.Invocations);
+        await fixture.AssertIdle(session.Id);
+    }
+
+    [Fact]
+    public async Task ConfiguredReact_CancellationDuringToolPreventsSecondModelCall()
+    {
+        var tool = new BlockingTool();
+        await using var fixture = await Fixture.Create(new ModelStub((_, _) => Task.FromResult(RequestTime(tool.Definition.Name))),
+            services => services.AddSingleton<ILocalTool>(tool),
+            "--Agent:Execution:Mode=ReAct", "--Agent:Execution:AllowedTools:0=blocking");
+        var session = await fixture.NewSession();
+        var task = await fixture.Submit(session.Id, "Run tool");
+        try
+        {
+            await tool.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TaskStatus.WaitingForTool, (await fixture.Tasks.GetAsync(task.Id, default))!.Status);
+            await fixture.Tasks.CancelAsync(task.Id, default);
+        }
+        finally
+        {
+            tool.Release.TrySetResult();
+        }
+        Assert.Equal(TaskStatus.Cancelled, (await fixture.Wait(task.Id)).Status);
+        Assert.Single(fixture.Model.Invocations);
+        Assert.Single((await fixture.History(session.Id)).Items);
+        await fixture.AssertIdle(session.Id);
+    }
+
+    private sealed class BlockingTool : ILocalTool
+    {
+        public ToolDefinition Definition { get; } = new("blocking", "Waits for release.", """{"type":"object"}""");
+        public TaskCompletionSource Entered { get; } = Signal();
+        public TaskCompletionSource Release { get; } = Signal();
+
+        public async Task<ToolResult> InvokeAsync(InvokeToolRequest request, CancellationToken cancellationToken)
+        {
+            Entered.SetResult();
+            await Release.Task;
+            return new(ToolCallStatus.Succeeded, "finished");
+        }
+    }
+
+    private static ModelResponse RequestTime(string name = "get_current_time") =>
+        new(null, [new(new ToolCallId("test-call"), name, "{}")], ModelFinishReason.ToolCalls);
+
     [Fact]
     public void SeparateStores_ShareAtomicSessionStateWithinHostButNotAcrossHosts()
     {
@@ -785,10 +902,11 @@ public sealed class TaskTests
         public LocalTaskManager Tasks => Host.Services.GetRequiredService<LocalTaskManager>();
         public ISessionManager Sessions => Host.Services.GetRequiredService<ISessionManager>();
 
-        public static async Task<Fixture> Create(ModelStub model, Action<IServiceCollection>? configure = null)
+        public static async Task<Fixture> Create(ModelStub model, Action<IServiceCollection>? configure = null,
+            params string[] settings)
         {
             var logs = new RecordingLoggerProvider();
-            var builder = ApplicationHost.CreateBuilder(["--Agent:SystemInstruction=system"]);
+            var builder = ApplicationHost.CreateBuilder(["--Agent:SystemInstruction=system", .. settings]);
             builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
             {
                 ValidateScopes = true,

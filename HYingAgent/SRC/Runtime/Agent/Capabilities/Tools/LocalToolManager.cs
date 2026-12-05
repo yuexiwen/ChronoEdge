@@ -7,6 +7,7 @@ using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Responses;
 using HYingAgent.Contracts.Management.Sessions.Models;
 using HYingAgent.Contracts.Management.Tasks.Models;
 using HYingAgent.Runtime.Management.Tasks;
+using HYingAgent.Runtime.Agent.Execution;
 using HYingAgent.Runtime.Management.Users;
 using TaskStatus = HYingAgent.Contracts.Management.Tasks.Models.TaskStatus;
 
@@ -22,14 +23,18 @@ public sealed class LocalToolManager : IToolManager
     private readonly ITaskStore _tasks;
     private readonly LocalUserContext _identity;
     private readonly TimeProvider _clock;
+    private readonly AgentExecutionPolicy _policy;
 
     public LocalToolManager(
-        IEnumerable<ILocalTool> tools, ITaskStore tasks, LocalUserContext identity, TimeProvider clock)
+        IEnumerable<ILocalTool> tools, ITaskStore tasks, LocalUserContext identity, TimeProvider clock,
+        AgentExecutionPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(tools);
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(policy);
+        _policy = policy;
         _tasks = tasks;
         _identity = identity;
         _clock = clock;
@@ -76,7 +81,8 @@ public sealed class LocalToolManager : IToolManager
             }
         }
         return _tools.Values
-            .Where(item => allowed is null || allowed.Contains(item.Definition.Name, StringComparer.Ordinal))
+            .Where(item => _policy.Allows(item.Definition.Name) &&
+                (allowed is null || allowed.Contains(item.Definition.Name, StringComparer.Ordinal)))
             .Select(item => item.Definition)
             .OrderBy(item => item.Name, StringComparer.Ordinal)
             .ToArray();
@@ -95,6 +101,10 @@ public sealed class LocalToolManager : IToolManager
         if (!_tools.TryGetValue(request.Call.ToolName, out var registration))
         {
             throw new KeyNotFoundException($"Tool is not registered: {request.Call.ToolName}.");
+        }
+        if (!_policy.Allows(request.Call.ToolName))
+        {
+            throw new UnauthorizedAccessException($"Tool is not permitted by the execution policy: {request.Call.ToolName}.");
         }
         using (var arguments = JsonDocument.Parse(request.Call.ArgumentsJson))
         {

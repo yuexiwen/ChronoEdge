@@ -2,6 +2,8 @@ using System.Net.Http.Json;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Requests;
 using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations.Requests;
@@ -12,11 +14,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HYingAgent.Infrastructure.LanguageModels;
 
-/// <summary>Invokes Ollama's native chat endpoint with text-only, non-streaming requests.</summary>
+/// <summary>Invokes Ollama's native chat endpoint with non-streaming text and tool requests.</summary>
 /// <remarks>Does not execute tools, retry requests, start Ollama, or download models.</remarks>
 public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    internal static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
@@ -68,16 +70,16 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
         {
             throw new ArgumentException("Tools must not contain null entries.", nameof(invocation));
         }
-        if (tools.Length != 0)
+        if (tools.DistinctBy(tool => tool.Name, StringComparer.Ordinal).Count() != tools.Length)
         {
-            throw new NotSupportedException("The text-only Ollama adapter does not support tool definitions.");
+            throw new ArgumentException("Tool names must be unique.", nameof(invocation));
         }
-
         var source = invocation.Messages.ToArray();
         if (source.Length == 0)
         {
             throw new ArgumentException("At least one model message is required.", nameof(invocation));
         }
+        ModelToolExchange.Validate(source);
         var messages = source.Select(ToOllamaMessage).ToArray();
         var options = invocation.Options;
         var modelName = options?.ModelName ?? _defaultModelName;
@@ -92,7 +94,8 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
         }
 
         var payload = new OllamaChatRequest(modelName, messages, false,
-            new OllamaOptions(_contextWindowTokens, options?.Temperature, options?.MaxOutputTokens));
+            new OllamaOptions(_contextWindowTokens, options?.Temperature, options?.MaxOutputTokens),
+            tools.Length == 0 ? null : tools.Select(ToOllamaTool).ToArray());
         using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
         {
             Content = JsonContent.Create(payload, options: SerializerOptions)
@@ -117,23 +120,37 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
         {
             throw new InvalidOperationException("Ollama did not return a completed non-streaming response.");
         }
-        if (result.Message is not { Role: "assistant", Content: { } content } message)
+        if (result.Message is not { Role: "assistant" } message)
         {
             throw new InvalidOperationException("Ollama returned an invalid assistant message.");
         }
 
-        RejectUnsupportedOutput(message.ToolCalls, "tool calls");
         RejectUnsupportedOutput(message.Images, "images");
-        if (result.DoneReason == "tool_calls")
+        var calls = ParseCalls(message.ToolCalls, tools.Length != 0);
+        var content = message.Content;
+        if (result.DoneReason == "tool_calls" && calls.Length == 0)
         {
-            throw new NotSupportedException("Ollama requested tools, but tool calling is disabled.");
+            if (tools.Length == 0)
+            {
+                throw new NotSupportedException("Ollama requested tools without tool definitions.");
+            }
+            throw new InvalidOperationException("Ollama returned tool_calls without a call.");
+        }
+        if (calls.Length == 0 && content is null)
+        {
+            throw new InvalidOperationException("Ollama returned no assistant content or tool calls.");
         }
         var finishReason = result.DoneReason switch
         {
+            "stop" or "tool_calls" or null when calls.Length != 0 => ModelFinishReason.ToolCalls,
             "stop" => ModelFinishReason.Stop,
             "length" => ModelFinishReason.Length,
             _ => ModelFinishReason.Unknown
         };
+        if (calls.Length != 0 && finishReason != ModelFinishReason.ToolCalls)
+        {
+            throw new InvalidOperationException("Ollama returned tool calls with an incomplete or unknown finish reason.");
+        }
         if (finishReason == ModelFinishReason.Stop && string.IsNullOrWhiteSpace(content))
         {
             throw new InvalidOperationException("Ollama reported Stop without nonblank assistant text.");
@@ -151,10 +168,69 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
             "Model invocation returned: {FinishReason}, input tokens {InputTokens}, output tokens {OutputTokens}, {ElapsedMs} ms",
             finishReason, result.PromptEvalCount, result.EvalCount, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new ModelResponse(
-            string.IsNullOrWhiteSpace(content) ? null : content, [], finishReason, usage, result.DoneReason);
+            string.IsNullOrWhiteSpace(content) ? null : content, calls, finishReason, usage, result.DoneReason);
     }
 
-    private static OllamaMessage ToOllamaMessage(ModelMessage message)
+    internal static OllamaTool ToOllamaTool(ToolDefinition tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tool.Name);
+        ArgumentNullException.ThrowIfNull(tool.Description);
+        return new("function", new(tool.Name, tool.Description, ParseObject(tool.InputJsonSchema)));
+    }
+
+    private static JsonElement ParseObject(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("Expected a JSON object.", nameof(json));
+        }
+        return doc.RootElement.Clone();
+    }
+
+    private static ToolCallRequest[] ParseCalls(JsonElement? value, bool enabled)
+    {
+        if (value is not { } calls)
+        {
+            return [];
+        }
+        if (calls.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException("Ollama returned an invalid tool_calls field.");
+        }
+        if (!enabled && calls.GetArrayLength() != 0)
+        {
+            throw new NotSupportedException("Ollama requested tools without tool definitions.");
+        }
+        var result = new List<ToolCallRequest>();
+        var ids = new HashSet<ToolCallId>();
+        foreach (var call in calls.EnumerateArray())
+        {
+            if (call.ValueKind != JsonValueKind.Object ||
+                !call.TryGetProperty("function", out var function) || function.ValueKind != JsonValueKind.Object ||
+                !function.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(name.GetString()) ||
+                !function.TryGetProperty("arguments", out var args) || args.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException("Ollama returned a malformed function call.");
+            }
+            var hasId = call.TryGetProperty("id", out var rawId);
+            if (hasId && (rawId.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(rawId.GetString())))
+            {
+                throw new InvalidOperationException("Ollama returned an invalid call ID.");
+            }
+            var id = new ToolCallId(hasId ? rawId.GetString()! : $"call_{Guid.NewGuid():N}");
+            if (!ids.Add(id))
+            {
+                throw new InvalidOperationException("Ollama returned duplicate call IDs.");
+            }
+            result.Add(new ToolCallRequest(id, name.GetString()!, args.GetRawText()));
+        }
+        return result.ToArray();
+    }
+
+    internal static OllamaMessage ToOllamaMessage(ModelMessage message)
     {
         switch (message)
         {
@@ -170,12 +246,26 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
                 ArgumentNullException.ThrowIfNull(assistant.ToolCalls);
                 if (assistant.ToolCalls.Count != 0)
                 {
-                    throw new NotSupportedException("The text-only Ollama adapter does not support assistant tool calls.");
+                    return new OllamaMessage("assistant", assistant.Text ?? "", assistant.ToolCalls.Select((call, i) =>
+                        new OllamaCall(call.Id.Value, new(i, call.ToolName, ParseObject(call.ArgumentsJson)))).ToArray());
                 }
                 ArgumentException.ThrowIfNullOrWhiteSpace(assistant.Text);
                 return new OllamaMessage("assistant", assistant.Text);
+            case ModelToolMessage { Observation: { } observation }:
+                var content = observation.Status == ToolCallStatus.Succeeded &&
+                    observation.Error is null && observation.ArtifactReference is null
+                    ? observation.Summary
+                    : JsonSerializer.Serialize(new
+                    {
+                        status = observation.Status.ToString(),
+                        observation.Summary,
+                        observation.Error,
+                        observation.ArtifactReference
+                    }, SerializerOptions);
+                return new OllamaMessage("tool", content, ToolName: observation.ToolName,
+                    ToolCallId: observation.CallId.Value);
             default:
-                throw new NotSupportedException("The Ollama adapter supports only system, user and text-only assistant messages.");
+                throw new NotSupportedException("Unsupported Ollama message type.");
         }
     }
 
@@ -191,14 +281,19 @@ public sealed class OllamaLanguageModelRuntime : ILanguageModelRuntime
         }
         if (element.GetArrayLength() != 0)
         {
-            throw new NotSupportedException($"The text-only Ollama adapter cannot return {feature}.");
+            throw new NotSupportedException($"The Ollama adapter cannot return {feature}.");
         }
     }
 
     private sealed record OllamaChatRequest(
-        string Model, IReadOnlyList<OllamaMessage> Messages, bool Stream, OllamaOptions Options);
+        string Model, IReadOnlyList<OllamaMessage> Messages, bool Stream, OllamaOptions Options, OllamaTool[]? Tools);
 
-    private sealed record OllamaMessage(string Role, string Content);
+    internal sealed record OllamaTool(string Type, OllamaDefinition Function);
+    internal sealed record OllamaDefinition(string Name, string Description, JsonElement Parameters);
+    internal sealed record OllamaMessage(string Role, string Content, OllamaCall[]? ToolCalls = null,
+        string? ToolName = null, string? ToolCallId = null);
+    internal sealed record OllamaCall(string Id, OllamaFunction Function);
+    internal sealed record OllamaFunction(int Index, string Name, JsonElement Arguments);
 
     private sealed record OllamaOptions(int NumCtx, double? Temperature, int? NumPredict);
 

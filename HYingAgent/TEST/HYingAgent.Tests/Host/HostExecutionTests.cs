@@ -118,6 +118,7 @@ public sealed class HostExecutionTests
     [InlineData("Agent:HistoryBudgetPercent", "100")]
     [InlineData("Agent:Temperature", "-1")]
     [InlineData("Agent:Temperature", "NaN")]
+    [InlineData("Agent:Execution:AllowedTools", "get_current_time")]
     public async Task Startup_RejectsInvalidConfigurationBeforeReadingInput(string key, string value)
     {
         var builder = ApplicationHost.CreateBuilder([$"--{key}={value}"]);

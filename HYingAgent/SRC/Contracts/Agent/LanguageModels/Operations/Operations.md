@@ -10,7 +10,7 @@
 接收 ModelInvocation 和 CancellationToken，等待本轮响应并返回非 null ModelResponse。
 
 [IModelTokenCounter](./IModelTokenCounter.cs) 独立于生成接口：
-GetBudget 根据模型选项解析窗口、输出预留与安全余量；CountInputTokens 对完整消息计数或估算（包含消息协议开销）。
+GetBudget 根据模型选项解析窗口、输出预留与安全余量；CountInputTokens 对完整消息与本轮工具定义计数或估算（包含消息协议开销）。
 预算通过 IsEstimate 区分估算与精确计数，不把预算估算写入 Provider 实际 ModelUsage。
 Context 使用此能力选择候选数据，模型调用接口不负责历史或 Memory 的取舍。
 
@@ -30,5 +30,5 @@ Context 使用此能力选择候选数据，模型调用接口不负责历史或
 - CancellationToken 控制本次调用或等待，不等于取消所属 Task，也不证明远端生成或计费已经停止。
 - Provider 响应完成并不自动进入 Task 终态；Runtime 依据结束原因和工具调用决定后续处理。
 
-基础设施已有 [Ollama 适配器](../../../../Infrastructure/LanguageModels/LanguageModels.md)，支持纯文本非流式 HTTP 调用，
-明确拒绝工具定义与工具历史，失败及取消显式传播。当前没有统一认证配置、自动重试或流式接口。
+基础设施已有 [Ollama 适配器](../../../../Infrastructure/LanguageModels/LanguageModels.md)，支持文本及结构化工具的非流式 HTTP 调用。
+失败及取消显式传播；当前没有统一认证配置、自动重试或流式接口。

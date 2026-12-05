@@ -6,6 +6,7 @@ using HYingAgent.Contracts.Agent.LanguageModels.Operations;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations.Requests;
 using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
 using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Requests;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Responses;
 using HYingAgent.Infrastructure.LanguageModels;
 
 namespace HYingAgent.Tests.Infrastructure.LanguageModels;
@@ -129,6 +130,12 @@ public sealed class OllamaLanguageModelRuntimeTests
         yield return [Invocation() with { Messages = null! }];
         yield return [Invocation() with { Tools = null! }];
         yield return [Invocation() with { Tools = [null!] }];
+        yield return [Invocation() with { Tools = [new ToolDefinition("read", "read data", "[]")] }];
+        yield return [Invocation() with { Messages = [new ModelToolMessage(null!)] }];
+        yield return [Invocation() with
+        {
+            Messages = [new ModelAssistantMessage(null, [new ToolCallRequest(new ToolCallId("pending"), "read", "{}")])]
+        }];
         yield return [Invocation() with { Messages = [] }];
         yield return [Invocation() with { Messages = [null!] }];
         yield return [Invocation() with { Messages = [new ModelSystemMessage(null!)] }];
@@ -161,27 +168,92 @@ public sealed class OllamaLanguageModelRuntimeTests
         Assert.Equal(0, handler.Calls);
     }
 
-    public static IEnumerable<object[]> UnsupportedInvocations()
+    [Fact]
+    public async Task InvokeAsync_RoundTripsNativeFunctionCallsAndCorrelatedObservations()
     {
-        yield return [Invocation() with { Tools = [new ToolDefinition("read", "read data", "{}")] }];
-        yield return [Invocation() with
+        const string callsJson = """
+            {"done":true,"done_reason":"stop","message":{"role":"assistant","content":"","tool_calls":[
+              {"id":"known","function":{"index":0,"name":"read","arguments":{"id":1}}},
+              {"function":{"index":1,"name":"read","arguments":{"id":2}}}]}}
+            """;
+        var replies = new Queue<string>([callsJson, SuccessResponse]);
+        var handler = new RecordingHandler((_, _) => Task.FromResult(Reply(replies.Dequeue())));
+        using var client = Client(handler);
+        var runtime = new OllamaLanguageModelRuntime(client, "model");
+        var result = await runtime.InvokeAsync(Invocation() with
         {
-            Messages = [new ModelAssistantMessage("calling",
-                [new ToolCallRequest(new ToolCallId("call-1"), "read", "{}")])]
-        }];
-        yield return [Invocation() with { Messages = [new ModelToolMessage(null!)] }];
-        yield return [Invocation() with { Messages = [new UnknownMessage()] }];
+            Tools = [new ToolDefinition("read", "Read item", """{"type":"object","required":["id"]}""")]
+        }, CancellationToken.None);
+        using var first = JsonDocument.Parse(handler.Body!);
+        var definition = Assert.Single(first.RootElement.GetProperty("tools").EnumerateArray());
+        Assert.Equal("function", definition.GetProperty("type").GetString());
+        var function = definition.GetProperty("function");
+        Assert.Equal("read", function.GetProperty("name").GetString());
+        Assert.Equal("Read item", function.GetProperty("description").GetString());
+        Assert.Equal("id", function.GetProperty("parameters").GetProperty("required")[0].GetString());
+        Assert.Equal(ModelFinishReason.ToolCalls, result.FinishReason);
+        Assert.Null(result.Text);
+        Assert.Equal("known", result.ToolCalls[0].Id.Value);
+        Assert.NotEqual(result.ToolCalls[0].Id, result.ToolCalls[1].Id);
+        var followup = await runtime.InvokeAsync(Invocation() with
+        {
+            Messages = [new ModelUserMessage("read both"), new ModelAssistantMessage(result.Text, result.ToolCalls),
+                .. result.ToolCalls.Select((call, i) => new ModelToolMessage(new ToolObservation(call.Id, call.ToolName,
+                    i == 0 ? ToolCallStatus.Succeeded : ToolCallStatus.Failed, "read " + call.ArgumentsJson,
+                    i == 0 ? null : "failed", i == 0 ? null : "artifact:2", DateTimeOffset.UnixEpoch, TimeSpan.Zero)))]
+        }, CancellationToken.None);
+        using var second = JsonDocument.Parse(handler.Body!);
+        Assert.False(second.RootElement.TryGetProperty("tools", out _));
+        var messages = second.RootElement.GetProperty("messages");
+        for (var i = 0; i < 2; i++)
+        {
+            var call = messages[1].GetProperty("tool_calls")[i];
+            var observation = messages[2 + i];
+            Assert.Equal(result.ToolCalls[i].Id.Value, call.GetProperty("id").GetString());
+            Assert.Equal(i + 1, call.GetProperty("function").GetProperty("arguments").GetProperty("id").GetInt32());
+            Assert.Equal("tool", observation.GetProperty("role").GetString());
+            Assert.Equal("read", observation.GetProperty("tool_name").GetString());
+            Assert.Equal(result.ToolCalls[i].Id.Value, observation.GetProperty("tool_call_id").GetString());
+            var content = observation.GetProperty("content").GetString();
+            if (i == 0)
+            {
+                Assert.Equal("read " + result.ToolCalls[i].ArgumentsJson, content);
+            }
+            else
+            {
+                using var details = JsonDocument.Parse(content!);
+                Assert.Equal("Failed", details.RootElement.GetProperty("status").GetString());
+                Assert.Equal("failed", details.RootElement.GetProperty("error").GetString());
+                Assert.Equal("artifact:2", details.RootElement.GetProperty("artifact_reference").GetString());
+            }
+        }
+        Assert.Equal("answer", followup.Text);
     }
 
     [Theory]
-    [MemberData(nameof(UnsupportedInvocations))]
-    public async Task InvokeAsync_RejectsUnsupportedProtocolsBeforeSending(ModelInvocation invocation)
+    [InlineData("""{"name":"read","arguments":"{}"}""", "stop")]
+    [InlineData("""{"name":" ","arguments":{}}""", "stop")]
+    [InlineData("""{"name":"read","arguments":{}}""", "length")]
+    public async Task InvokeAsync_DoesNotReturnMalformedOrTruncatedCalls(string functionJson, string reason)
+    {
+        var json = $$$"""{"done":true,"done_reason":"{{{reason}}}","message":{"role":"assistant","tool_calls":[{"function":{{{functionJson}}}}]}}""";
+        using var client = Client(new RecordingHandler((_, _) => Task.FromResult(Reply(json))));
+        var runtime = new OllamaLanguageModelRuntime(client, "model");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runtime.InvokeAsync(Invocation() with
+        {
+            Tools = [new ToolDefinition("read", "Read data", "{}")]
+        }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RejectsUnknownMessageBeforeSending()
     {
         var handler = new RecordingHandler();
         using var client = Client(handler);
 
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            new OllamaLanguageModelRuntime(client, "model").InvokeAsync(invocation, CancellationToken.None));
+            new OllamaLanguageModelRuntime(client, "model").InvokeAsync(
+                Invocation() with { Messages = [new UnknownMessage()] }, CancellationToken.None));
 
         Assert.Equal(0, handler.Calls);
     }

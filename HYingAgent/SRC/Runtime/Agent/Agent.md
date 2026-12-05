@@ -7,7 +7,7 @@
 | 子模块 | 职责 |
 |---|---|
 | [Orchestration](./Orchestration/Orchestration.md) | 决定一次对话的步骤顺序、协调平级模块。 |
-| [Execution](./Execution/Execution.md) | 控制模型调用策略并解释结果，当前只有 DirectExecutor。 |
+| [Execution](./Execution/Execution.md) | 控制模型调用策略并解释结果，支持 Direct 和有界 ReAct。 |
 | [Context](./Context/Context.md) | 在统一预算内选择候选信息，组装本次模型输入。 |
 | [Capabilities](./Capabilities/Capabilities.md) | 提供对话、记忆、技能和工具等信息与操作能力。 |
 
@@ -25,8 +25,8 @@ Capabilities 不只是数据结构：Tools 也包含执行能力，Memory 包含
 Contracts 不引用本目录的实现，Provider 客户端及具体 Store 仍由 Infrastructure 提供。
 公共协议见 [Contracts/Agent](../../Contracts/Agent/Agent.md)。
 
-当前没有 ReAct 工具循环、自动记忆提取或长期整合；
+ReAct 支持单次本地工具调用；当前没有自动记忆提取或长期整合。
 Orchestration 获取初始历史和记忆快照，Execution 从第一轮开始调用 ContextBuilder。
-未来多轮策略可追加本次任务的执行记录后重建 Context，不默认每轮重新读取历史与 Memory；
+ReAct 追加本次工具记录后重建 Context，不重新读取历史与 Memory；
 构造算法仍由 Context 模块维护，不在执行器中复制。
 Execution 下的 [State](./Execution/State/State.md) 仅保留未来执行进度规划，不新增状态机。

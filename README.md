@@ -21,6 +21,15 @@ ollama pull qwen2.5:1.5b
 dotnet run --project .\HYingAgent\HYingAgent.csproj
 ```
 
+To enable one authorized local tool per task, restart the same console with:
+
+```powershell
+dotnet run --project .\HYingAgent\HYingAgent.csproj -- --Agent:Execution:Mode=ReAct --Agent:Execution:AllowedTools:0=get_current_time
+```
+
+Ask it to use the tool to report the current UTC time. Without this configuration,
+tasks use Direct (one model request, no tools). See the [execution guide](HYingAgent/SRC/Runtime/Agent/Execution/Execution.md).
+
 For ZPingMCP, generate or obtain a Knowledge snapshot first. If you keep
 snapshots in the local layout described in the [server guide](ZPingMCP/ZPingMCP.md):
 

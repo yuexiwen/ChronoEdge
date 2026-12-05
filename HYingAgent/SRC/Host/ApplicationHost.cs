@@ -132,6 +132,27 @@ public static class ApplicationHost
         builder.Services.AddSingleton<McpToolClient>();
         builder.Services.AddHostedService(services => services.GetRequiredService<McpConnectionManager>());
         builder.Services.AddSingleton<ILocalTool, GetCurrentTimeTool>();
+        var executionSection = builder.Configuration.GetSection(AgentExecutionSettings.SectionName);
+        builder.Services.AddOptions<AgentExecutionSettings>()
+            .Bind(executionSection)
+            .Validate(settings => Enum.GetNames<AgentExecutionMode>().Contains(settings.Mode, StringComparer.OrdinalIgnoreCase),
+                "Agent:Execution:Mode must be Direct or ReAct.")
+            .Validate<IEnumerable<ILocalTool>>((settings, tools) =>
+            {
+                var configured = executionSection.GetSection(nameof(settings.AllowedTools));
+                var registered = tools.Select(tool => tool.Definition.Name).ToHashSet(StringComparer.Ordinal);
+                return string.IsNullOrEmpty(configured.Value) &&
+                    configured.GetChildren().All(child => int.TryParse(child.Key, out int index) && index >= 0) &&
+                    settings.AllowedTools is { } names &&
+                    names.All(name => !string.IsNullOrWhiteSpace(name) && registered.Contains(name)) &&
+                    names.Distinct(StringComparer.Ordinal).Count() == names.Length;
+            }, "Agent:Execution:AllowedTools must be an array of distinct, nonblank, exact registered tool names.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton(services =>
+        {
+            var settings = services.GetRequiredService<IOptions<AgentExecutionSettings>>().Value;
+            return new AgentExecutionPolicy(Enum.Parse<AgentExecutionMode>(settings.Mode, ignoreCase: true), settings.AllowedTools);
+        });
         builder.Services.AddSingleton<IToolManager, LocalToolManager>();
         builder.Services.AddSingleton<IWorkingMemoryStore, InMemoryWorkingMemoryStore>();
         builder.Services.AddSingleton<IWorkingMemoryManager, LocalWorkingMemoryManager>();
@@ -160,6 +181,10 @@ public static class ApplicationHost
                 services.GetRequiredService<ILogger<OllamaLanguageModelRuntime>>());
         });
         builder.Services.AddTransient<DirectExecutor>();
+        builder.Services.AddTransient<ReactExecutor>();
+        builder.Services.AddTransient<ITaskExecutor>(services =>
+            services.GetRequiredService<AgentExecutionPolicy>().Mode == AgentExecutionMode.ReAct
+                ? services.GetRequiredService<ReactExecutor>() : services.GetRequiredService<DirectExecutor>());
         builder.Services.AddSingleton(_ => new InMemoryAgentState());
         builder.Services.AddSingleton<IUserStore>(services =>
             new InMemoryUserStore(services.GetRequiredService<InMemoryAgentState>()));

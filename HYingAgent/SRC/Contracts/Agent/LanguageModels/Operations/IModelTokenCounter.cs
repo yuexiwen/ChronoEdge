@@ -1,4 +1,5 @@
 using HYingAgent.Contracts.Agent.LanguageModels.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
 
 namespace HYingAgent.Contracts.Agent.LanguageModels.Operations;
 
@@ -14,4 +15,9 @@ public interface IModelTokenCounter
     /// <param name="messages">The complete ordered input, including system and reference messages.</param>
     /// <returns>The input token count or estimate, including protocol overhead.</returns>
     long CountInputTokens(IReadOnlyList<ModelMessage> messages);
+
+    /// <summary>Measures the complete ordered messages and all advertised tool definitions.</summary>
+    long CountInputTokens(IReadOnlyList<ModelMessage> messages, IReadOnlyList<ToolDefinition> tools) =>
+        tools.Count == 0 ? CountInputTokens(messages) :
+            throw new NotSupportedException("This counter cannot budget tool definitions.");
 }

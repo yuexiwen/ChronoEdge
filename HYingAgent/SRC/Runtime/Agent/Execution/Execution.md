@@ -4,7 +4,7 @@
 
 负责选择和执行任务内部的控制流，以不同策略推进模型调用、工具动作和结果处理。
 
-当前已实现 [DirectExecutor](./DirectExecutor.cs)，接入连续单轮 Console。
+Console 任务由 Host 按启动配置选择 [DirectExecutor](./DirectExecutor.cs) 或 [ReactExecutor](./ReactExecutor.cs)。
 
 ## 当前最小实现
 
@@ -29,27 +29,26 @@ BuildContextRequest（系统指令、候选消息和记忆、模型参数及字�
 调用 ContextBuilder，但不实现其预算和组装算法；不读取记忆、不保存历史、不执行工具、不直接修改 Task 状态。
 上下文构造失败或取消时不通知 WaitingForModel、不调用模型，异常原样传播；
 执行边界记录构造及模型调用失败，编排器不重复记录。
-没有预建策略工厂、IExecutor 或抽象基类。
+Direct 不执行工具；独立对话仍使用上述路径。
 
-## 后续组件规划
+## Configuring task execution
 
-DirectExecutor 的纯文本边界是长期职责，不是等待补齐的工具能力：
-不向其中加入工具执行、Skill 加载、Prompt 渲染或 MCP 调用。
-工具链由独立的 ReactExecutor（ReAct 策略）贯通；两者通过最小执行策略契约供上层选择，
-不让 ReactExecutor 继承 DirectExecutor，也不给 Direct 增加复杂模式分支。
-以下选择机制与新执行器仍为规划，尚未实现。
+Set `Agent:Execution:Mode` to `Direct` (default) or `ReAct`. Restart after changing
+configuration. In ReAct mode, `Agent:Execution:AllowedTools` lists exact local tool
+names; an empty list grants no tools. Unknown modes and unregistered names are
+configuration errors. The model cannot select a strategy or grant permission.
 
-| 组件 | 一句话概述 |
-|---|---|
-| ExecutionEngine | 选择策略并将任务交给对应执行器。 |
-| DirectExecutor | 已实现：接收 Context 构造材料，调用 Builder 后调用一次模型，解释并返回执行结论。 |
-| ChainExecutor | 按预定义顺序执行多个步骤并传递中间结果。 |
-| ReactExecutor | 独立的 ReAct 策略，在模型、工具与 Observation 之间有界循环；按需接入 Skill、Prompt，通过工具适配间接使用 MCP。 |
+ReAct accepts a final text response immediately or a single native tool call.
+After a successful authorized invocation, the next model request includes the
+assistant call and its matching observation, but offers no more tools. Both
+requests and the tool share a two-minute cooperative deadline. A batch, second
+call, timeout, or failed tool stops execution without automatic retries. Only
+the user turn and final assistant output are recorded in conversation history.
+MCP tools, Skills, and writes are outside HY1.
 
 ## 设计边界
 
 编排器负责公共准备与收尾，执行器拥有包括第一轮 Context 构造调用在内的完整策略。
 当前 DirectExecutor 使用 Context 和 Model 能力，初始历史和记忆由编排器获取；
-不直接拼装 Provider 请求或读写数据库。未来 ReAct 可在初始快照上追加工具记录并反复调用 Builder；
-工具记录的保存责任需随工具协议一起落实，不在本次预建。
+不直接拼装 Provider 请求或读写数据库。ReAct 在初始快照上追加本次调用及结果，交给 Builder 重新预算。
 ReAct 必须约束迭代次数、工具调用数、超时与取消；带副作用工具不能因超时就盲目重试。

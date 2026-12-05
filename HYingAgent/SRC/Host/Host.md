@@ -4,7 +4,7 @@
 
 把用户交互适配成 Runtime 的调用，负责输入解析、会话视图和输出展示。
 
-当前已实现 Generic Host / DI、本地会话命令、有界多轮历史和后台 Direct 任务；所有数据仅保存于当前进程。
+当前已实现 Generic Host / DI、本地会话命令、有界多轮历史和后台 Direct / ReAct 任务；所有数据仅保存于当前进程。
 
 ## 当前实现
 
@@ -18,6 +18,9 @@
   [ConversationHistoryReader](../Runtime/Agent/Capabilities/Conversation/ConversationHistoryReader.cs) 由 DI 注册，
   在 Capabilities 的 Conversation 模块读取最近 N 轮或全部记录，与模型 Context 窗口及终端渲染分离。
 - [ApplicationHost](./ApplicationHost.cs) 统一注册配置、日志、记忆、Context、类型化 HTTP 模型客户端和执行器。
+- `Agent:Execution:Mode` 默认 `Direct`。要允许后台任务使用本地时间工具，可用
+  `--Agent:Execution:Mode=ReAct --Agent:Execution:AllowedTools:0=get_current_time` 启动。
+  允许列表默认为空；未知模式、空白、未注册或重复的工具名都会使启动失败。配置更改须重启。
 - Host 同时注册独立的 [MCP 接入层](../Infrastructure/Mcp/Mcp.md)，启动时校验 `Mcp.Servers`，
   按需建立 stdio 连接，退出时清理进程。默认列表为空；尚未接入 Agent 或 Console 工具命令。
 - [ApplicationHost](./ApplicationHost.cs) 内部的私有 SkillInitializationService 在启动时异步初始化

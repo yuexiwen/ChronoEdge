@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.Capabilities.Memory.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
 
 namespace HYingAgent.Contracts.Agent.Context.Operations.Requests;
 
@@ -17,4 +18,11 @@ public sealed record BuildContextRequest(
     [property: JsonRequired] IReadOnlyList<ModelMessage> Messages,
     [property: JsonRequired] IReadOnlyList<MemoryItem> Memories,
     ModelOptions? Options = null,
-    int? MaxInputCharacters = null);
+    int? MaxInputCharacters = null)
+{
+    /// <summary>Tool definitions to advertise and reserve in full for this invocation.</summary>
+    public IReadOnlyList<ToolDefinition> Tools { get; init; } = [];
+
+    /// <summary>Mandatory assistant tool calls and matching observations following the current input.</summary>
+    public IReadOnlyList<ModelMessage> Continuation { get; init; } = [];
+}

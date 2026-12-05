@@ -4,7 +4,7 @@
 
 负责 Agent 实际可调用能力的业务管理，统一工具定义、参数校验、调用约束和执行结果。
 
-当前已实现本地工具管理入口和 `get_current_time` UTC 时间工具，尚未接入模型工具调用循环。
+当前已实现本地工具管理入口和 `get_current_time` UTC 时间工具；只有显式启用的 ReAct 任务才可调用获准的工具。
 公共调用协议已定义于 [Contracts/Agent/Capabilities/Tools](../../../../Contracts/Agent/Capabilities/Tools/Tools.md)：按任务列举定义，等待一次调用并返回 Observation。
 
 ## 当前组件
@@ -35,8 +35,9 @@ Tools
 
 Host 注册单例 IToolManager，并在启动时解析，重复名称会导致启动失败。
 Manager 持有构造时的定义快照；注册与权限不支持运行时动态变化。
-当前策略是：本地用户拥有的 Running、WaitingForModel、WaitingForTool 任务可以使用所有已注册工具；
-AllowedTools 只缩小本次发现范围，不是授权令牌或持久化任务策略。
+Host 在启动时冻结 `Agent:Execution` 策略。Direct 模式不授予任何工具；ReAct 模式只授予
+`AllowedTools` 中按大小写精确匹配的已注册工具，默认列表为空。发现与实际调用均强制执行此策略。
+发现请求中的 `AllowedTools` 只能进一步缩小结果；即使猜中已注册名称也不能越权调用。
 任务状态在调用前检查，不与整个工具执行保持同一把锁；执行中的任务取消需要调用方传递业务取消 Token。
 
 ## 调用限制

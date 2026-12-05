@@ -5,7 +5,7 @@
 管理 Agent Task 的生命周期，为 Host 提供任务操作入口，负责接受、后台执行、查询、取消、结果保存及退出收尾。
 一轮对话的步骤由 [Orchestration](../../Agent/Orchestration/Orchestration.md) 编排，不属于本模块。
 
-当前已实现可信本地单用户的内存 Direct 任务闭环，不包含工具循环、等待用户、排队或恢复。
+当前支持可信本地单用户的内存 Direct / ReAct 任务；不包含等待用户、排队或恢复。
 
 ## 当前组件
 
@@ -35,7 +35,8 @@ Created → Running → WaitingForModel → Completed / Failed
                   Cancelling → Cancelled
 ```
 
-WaitingForModel 在 Context 构建成功后、进入 DirectExecutor 前更新，不是精确的网络请求时间。
+WaitingForModel 在 Context 构建成功后、调用模型前更新。ReAct 可增加一次
+`WaitingForModel → WaitingForTool → WaitingForModel`；任一阶段都可能失败或取消。
 状态变更递增 Version，时间不因时钟回拨而倒退。没有第二套 State 状态机。
 
 | 执行结果 | 任务结果 |

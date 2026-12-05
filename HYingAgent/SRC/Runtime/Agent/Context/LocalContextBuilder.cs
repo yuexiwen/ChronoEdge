@@ -6,6 +6,7 @@ using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations.Requests;
 using HYingAgent.Contracts.Agent.Capabilities.Memory.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
 using HYingAgent.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -62,6 +63,21 @@ public sealed class LocalContextBuilder : IContextBuilder
         _logger.LogInformation(LogEvents.ContextBuildStarted, "Context build started");
 
         var messages = SnapshotMessages(request.Messages);
+        ArgumentNullException.ThrowIfNull(request.Tools);
+        ArgumentNullException.ThrowIfNull(request.Continuation);
+        var tools = request.Tools.ToArray();
+        foreach (var tool in tools)
+        {
+            ArgumentNullException.ThrowIfNull(tool);
+            ArgumentException.ThrowIfNullOrWhiteSpace(tool.Name);
+            ArgumentNullException.ThrowIfNull(tool.Description);
+            ArgumentException.ThrowIfNullOrWhiteSpace(tool.InputJsonSchema);
+        }
+        var continuation = request.Continuation.Select(message =>
+            message is ModelAssistantMessage { ToolCalls: { } calls } assistant
+                ? assistant with { ToolCalls = calls.ToArray() } : message).ToArray();
+        ModelToolExchange.Validate(continuation, continuationOnly: true);
+        var toolCharacters = tools.Sum(tool => (long)tool.Name.Length + tool.Description.Length + tool.InputJsonSchema.Length);
         var candidates = request.Memories.ToArray();
 
         var memories = new Dictionary<MemoryId, MemoryItem>();
@@ -92,11 +108,11 @@ public sealed class LocalContextBuilder : IContextBuilder
         var selectedMemories = new List<MemoryItem>();
         var orderedMemories = memories.Values.OrderByDescending(item => item.UpdatedAt)
             .ThenBy(item => item.Id.Value, StringComparer.Ordinal).ToArray();
-        var baseline = Measure(Compose(request.SystemInstruction, messages, historyStart, []));
+        var baseline = Measure(ComposeInput(historyStart, []));
         if (!baseline.Fits(limit))
         {
             throw new InvalidOperationException(
-                $"System instruction and current input require {baseline.Tokens} input tokens " +
+                $"System instruction and current input (including tools) require {baseline.Tokens} input tokens " +
                 $"(estimated: {budget.IsEstimate}) and {baseline.Characters} UTF-16 code units, " +
                 $"exceeding the configured limit of {limit.Tokens} input tokens or {limit.Characters} UTF-16 code units.");
         }
@@ -106,14 +122,14 @@ public sealed class LocalContextBuilder : IContextBuilder
         var memoryShare = available - historyShare;
 
         SelectMemories(baseline + memoryShare);
-        var withMemory = Measure(Compose(request.SystemInstruction, messages, historyStart, selectedMemories));
+        var withMemory = Measure(ComposeInput(historyStart, selectedMemories));
         SelectHistory((withMemory + historyShare).Cap(limit));
         // Protect both initial shares before lending unused capacity to either source.
         SelectMemories(limit);
         SelectHistory(limit);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var output = Compose(request.SystemInstruction, messages, historyStart, selectedMemories);
+        var output = ComposeInput(historyStart, selectedMemories);
         var size = Measure(output);
         if (!size.Fits(limit))
         {
@@ -132,7 +148,12 @@ public sealed class LocalContextBuilder : IContextBuilder
             budget.MaxOutputTokens, budget.ModelName, (messages.Length - historyStart - 1) / 2,
             historyStart / 2, orderedMemories.Length - selectedMemories.Count,
             _historyBudgetPercent, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        return Task.FromResult(new ModelInvocation(output, [], options));
+        return Task.FromResult(new ModelInvocation(output, tools, options));
+
+        ModelMessage[] ComposeInput(int start, IReadOnlyList<MemoryItem> items) =>
+            Compose(request.SystemInstruction, messages, start, items, continuation);
+
+        ContextSize Measure(ModelMessage[] input) => MeasureInput(input, tools, toolCharacters);
 
         void SelectMemories(ContextSize allowance)
         {
@@ -144,7 +165,7 @@ public sealed class LocalContextBuilder : IContextBuilder
                     continue;
                 }
                 selectedMemories.Add(item);
-                if (!Measure(Compose(request.SystemInstruction, messages, historyStart, selectedMemories)).Fits(allowance))
+                if (!Measure(ComposeInput(historyStart, selectedMemories)).Fits(allowance))
                 {
                     selectedMemories.RemoveAt(selectedMemories.Count - 1);
                 }
@@ -157,7 +178,7 @@ public sealed class LocalContextBuilder : IContextBuilder
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var next = historyStart - 2;
-                if (!Measure(Compose(request.SystemInstruction, messages, next, selectedMemories)).Fits(allowance))
+                if (!Measure(ComposeInput(next, selectedMemories)).Fits(allowance))
                 {
                     break;
                 }
@@ -166,21 +187,25 @@ public sealed class LocalContextBuilder : IContextBuilder
         }
     }
 
-    private ContextSize Measure(ModelMessage[] messages)
+    private ContextSize MeasureInput(ModelMessage[] messages, ToolDefinition[] tools, long toolCharacters)
     {
-        var tokens = _tokens.CountInputTokens(messages);
+        var tokens = _tokens.CountInputTokens(messages, tools);
         if (tokens < 0)
         {
             throw new InvalidOperationException("The model token counter returned a negative input count.");
         }
-        long totalCharacters = 0;
+        long totalCharacters = toolCharacters;
         foreach (var message in messages)
         {
             totalCharacters += message switch
             {
                 ModelSystemMessage system => system.Content.Length,
                 ModelUserMessage user => user.Content.Length,
-                ModelAssistantMessage { Text: { } text } => text.Length,
+                ModelAssistantMessage assistant => (assistant.Text?.Length ?? 0) + assistant.ToolCalls.Sum(
+                    call => (long)call.Id.Value.Length + call.ToolName.Length + call.ArgumentsJson.Length),
+                ModelToolMessage { Observation: { } result } => (long)result.CallId.Value.Length +
+                    result.ToolName.Length + result.Status.ToString().Length + result.Summary.Length +
+                    (result.Error?.Length ?? 0) + (result.ArtifactReference?.Length ?? 0),
                 _ => throw new InvalidOperationException("Cannot count an unsupported context message.")
             };
         }
@@ -189,7 +214,8 @@ public sealed class LocalContextBuilder : IContextBuilder
     }
 
     private static ModelMessage[] Compose(
-        string systemInstruction, ModelMessage[] messages, int historyStart, IReadOnlyList<MemoryItem> memories)
+        string systemInstruction, ModelMessage[] messages, int historyStart, IReadOnlyList<MemoryItem> memories,
+        ModelMessage[] continuation)
     {
         var output = new List<ModelMessage>();
         output.Add(new ModelSystemMessage(memories.Count == 0 ? systemInstruction :
@@ -209,6 +235,7 @@ public sealed class LocalContextBuilder : IContextBuilder
             output.Add(new ModelUserMessage(ReferenceHeading + JsonSerializer.Serialize(referenceData)));
         }
         output.AddRange(messages.AsSpan(historyStart).ToArray());
+        output.AddRange(continuation);
         return output.ToArray();
     }
 

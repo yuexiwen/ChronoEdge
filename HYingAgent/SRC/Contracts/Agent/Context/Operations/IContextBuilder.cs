@@ -7,14 +7,14 @@ namespace HYingAgent.Contracts.Agent.Context.Operations;
 public interface IContextBuilder
 {
     /// <summary>
-    /// Builds a budgeted text-only invocation from trusted instructions, candidate history and memories.
-    /// Preserves the current input and selects complete optional items under one model input budget.
+    /// Builds a budgeted invocation from trusted instructions, candidate history and memories.
+    /// Preserves the current input, tool definitions and continuation before selecting optional items.
     /// Validates and formats the supplied data without reading memory or conversation services,
     /// calling the model, or modifying conversation, task or memory state.
     /// </summary>
     /// <param name="request">Trusted instructions, candidate messages and memories, and optional limits.</param>
     /// <param name="cancellationToken">A token used to cancel context selection.</param>
-    /// <returns>A text-only model invocation containing the complete current input.</returns>
+    /// <returns>A model invocation containing the complete mandatory input.</returns>
     /// <exception cref="InvalidOperationException">
     /// Mandatory input exceeds the budget or the token counter returns invalid limits.
     /// </exception>

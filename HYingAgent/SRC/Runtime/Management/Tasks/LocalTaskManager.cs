@@ -196,6 +196,7 @@ public sealed class LocalTaskManager(
                     options.MaxInputCharacters, options.MaxHistoryTurns, options.ModelOptions),
                 accepted.Id,
                 () => LogTransition(store.WaitForModel(accepted.Id, handle.Owner, clock.GetUtcNow())),
+                () => LogTransition(store.WaitForTool(accepted.Id, handle.Owner, clock.GetUtcNow())),
                 handle.Token);
             answer = outcome.Text;
             error = OutcomeError(outcome.Conclusion);

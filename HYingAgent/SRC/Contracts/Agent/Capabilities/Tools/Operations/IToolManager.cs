@@ -31,6 +31,7 @@ public interface IToolManager
     /// Tool exceptions propagate instead of being converted into successful observations.
     /// </remarks>
     /// <exception cref="KeyNotFoundException">The task or tool does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">The execution policy does not permit the tool.</exception>
     /// <exception cref="InvalidOperationException">
     /// The task is inactive, the call ID was used, or the tool result is invalid or too large.
     /// </exception>

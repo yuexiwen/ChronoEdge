@@ -112,9 +112,13 @@ public sealed class InMemoryTaskStore : ITaskStore
         TransitionTask(id, owner, TaskStatus.Created, TaskStatus.Running, now);
 
     public TaskInfo WaitForModel(TaskId id, UserId owner, DateTimeOffset now) =>
-        TransitionTask(id, owner, TaskStatus.Running, TaskStatus.WaitingForModel, now);
+        TransitionTask(id, owner, TaskStatus.Running, TaskStatus.WaitingForModel, now, TaskStatus.WaitingForTool);
 
-    private TaskInfo TransitionTask(TaskId id, UserId owner, TaskStatus expected, TaskStatus next, DateTimeOffset now)
+    public TaskInfo WaitForTool(TaskId id, UserId owner, DateTimeOffset now) =>
+        TransitionTask(id, owner, TaskStatus.WaitingForModel, TaskStatus.WaitingForTool, now);
+
+    private TaskInfo TransitionTask(TaskId id, UserId owner, TaskStatus expected, TaskStatus next, DateTimeOffset now,
+        TaskStatus? alternate = null)
     {
         lock (_state.Gate)
         {
@@ -123,7 +127,7 @@ public sealed class InMemoryTaskStore : ITaskStore
             {
                 return task;
             }
-            if (task.Status != expected)
+            if (task.Status != expected && task.Status != alternate)
             {
                 throw new InvalidOperationException("Invalid task state transition.");
             }

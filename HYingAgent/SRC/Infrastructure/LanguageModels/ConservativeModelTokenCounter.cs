@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations;
 
@@ -50,20 +52,30 @@ public sealed class ConservativeModelTokenCounter : IModelTokenCounter
     }
 
     /// <inheritdoc />
-    public long CountInputTokens(IReadOnlyList<ModelMessage> messages)
+    public long CountInputTokens(IReadOnlyList<ModelMessage> messages) => CountInputTokens(messages, []);
+
+    /// <inheritdoc />
+    public long CountInputTokens(IReadOnlyList<ModelMessage> messages, IReadOnlyList<ToolDefinition> tools)
     {
         ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(tools);
         long tokens = 8;
+        if (tools.Count > 0)
+        {
+            tokens += 8L + JsonSerializer.SerializeToUtf8Bytes(tools.Select(OllamaLanguageModelRuntime.ToOllamaTool),
+                OllamaLanguageModelRuntime.SerializerOptions).Length;
+        }
         foreach (var message in messages)
         {
-            var text = message switch
+            tokens += 8L + (message switch
             {
-                ModelSystemMessage system => system.Content,
-                ModelUserMessage user => user.Content,
-                ModelAssistantMessage { ToolCalls.Count: 0, Text: { } content } => content,
-                _ => throw new NotSupportedException("Token estimation supports only text-only chat messages.")
-            };
-            tokens += 8L + Encoding.UTF8.GetByteCount(text);
+                ModelSystemMessage system => Encoding.UTF8.GetByteCount(system.Content),
+                ModelUserMessage user => Encoding.UTF8.GetByteCount(user.Content),
+                ModelAssistantMessage { ToolCalls.Count: 0, Text: { } text } => Encoding.UTF8.GetByteCount(text),
+                ModelAssistantMessage or ModelToolMessage => JsonSerializer.SerializeToUtf8Bytes(
+                    OllamaLanguageModelRuntime.ToOllamaMessage(message), OllamaLanguageModelRuntime.SerializerOptions).Length,
+                _ => throw new NotSupportedException("Cannot estimate an unsupported message.")
+            });
         }
         return tokens;
     }

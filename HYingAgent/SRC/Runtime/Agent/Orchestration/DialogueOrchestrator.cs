@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 
 namespace HYingAgent.Runtime.Agent.Orchestration;
 
-/// <summary>Records a user turn, selects history and working memory, and saves direct model output.</summary>
+/// <summary>Prepares a turn and records its final assistant output without persisting intermediate tool messages.</summary>
 /// <param name="sessions">The local session manager used for standalone turn exclusion.</param>
 /// <param name="conversations">The owner-scoped conversation history.</param>
 /// <param name="window">The history candidate selector.</param>
@@ -36,6 +36,14 @@ public sealed class DialogueOrchestrator(
     LocalUserContext identity,
     ILogger<DialogueOrchestrator> logger)
 {
+    private readonly ITaskExecutor _taskExecutor = executor;
+
+    public DialogueOrchestrator(LocalSessionManager sessions, IConversationManager conversations,
+        ConversationWindow window, IWorkingMemoryManager memory, DirectExecutor executor,
+        LocalUserContext identity, ILogger<DialogueOrchestrator> logger, ITaskExecutor taskExecutor)
+        : this(sessions, conversations, window, memory, executor, identity, logger) =>
+        _taskExecutor = taskExecutor;
+
     /// <summary>Runs a standalone turn while holding the session's execution lease.</summary>
     /// <param name="request">The session, user input, trusted instructions, and context limits.</param>
     /// <param name="cancellationToken">A token used to cancel reads, execution, and history writes.</param>
@@ -46,18 +54,20 @@ public sealed class DialogueOrchestrator(
     /// </remarks>
     public async Task<ExecutionOutcome> RespondAsync(
         DialogueRequest request, CancellationToken cancellationToken) =>
-        await RespondCoreAsync(request, null, null, cancellationToken);
+        await RespondCoreAsync(request, null, cancellationToken);
 
     internal Task<ExecutionOutcome> RespondTaskAsync(
-        DialogueRequest request, TaskId taskId, Action waitingForModel, CancellationToken cancellationToken) =>
-        RespondCoreAsync(request, taskId, waitingForModel, cancellationToken);
+        DialogueRequest request, TaskId taskId, Action waitingForModel, Action waitingForTool,
+        CancellationToken cancellationToken) =>
+        RespondCoreAsync(request, new TaskTurn(taskId, waitingForModel, waitingForTool), cancellationToken);
 
     private async Task<ExecutionOutcome> RespondCoreAsync(
-        DialogueRequest request, TaskId? taskId, Action? waitingForModel, CancellationToken cancellationToken)
+        DialogueRequest request, TaskTurn? task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Input);
         var sessionId = request.SessionId;
+        var taskId = task?.Id;
         var phase = "AcquireSession";
         try
         {
@@ -70,9 +80,12 @@ public sealed class DialogueOrchestrator(
             phase = "ReadMemory";
             var memories = await ReadMemoryAsync(cancellationToken);
             phase = "Execute";
-            var outcome = await executor.ExecuteAsync(new BuildContextRequest(
-                request.SystemInstruction, messages, memories, request.Options, request.MaxInputCharacters),
-                cancellationToken, waitingForModel);
+            var candidates = new BuildContextRequest(
+                request.SystemInstruction, messages, memories, request.Options, request.MaxInputCharacters);
+            var outcome = task is null
+                ? await executor.ExecuteAsync(candidates, cancellationToken)
+                : await _taskExecutor.ExecuteTaskAsync(candidates, sessionId, task.Id,
+                    task.WaitingForModel, task.WaitingForTool, cancellationToken);
             phase = "SaveAssistant";
             await SaveAssistantAsync(sessionId, taskId, outcome, cancellationToken);
             return outcome;
@@ -103,6 +116,8 @@ public sealed class DialogueOrchestrator(
             "Dialogue input recorded: {MessageId}, sequence {Sequence}", current.Id.Value, current.Sequence);
         return current;
     }
+
+    private sealed record TaskTurn(TaskId Id, Action WaitingForModel, Action WaitingForTool);
 
     private Task<IReadOnlyList<ModelMessage>> SelectHistoryAsync(
         ConversationMessage current, DialogueRequest request, CancellationToken cancellationToken) =>

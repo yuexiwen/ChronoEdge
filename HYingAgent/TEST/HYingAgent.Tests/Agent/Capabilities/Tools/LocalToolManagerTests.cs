@@ -11,14 +11,17 @@ using HYingAgent.Contracts.Management.Tasks.Operations.Requests;
 using HYingAgent.Contracts.Management.Users.Operations;
 using HYingAgent.Contracts.Management.Users.Operations.Requests;
 using HYingAgent.Host;
+using HYingAgent.Host.Configuration;
 using HYingAgent.Runtime.Agent.Capabilities.Tools;
 using HYingAgent.Runtime.Agent.Capabilities.Tools.Implementations;
+using HYingAgent.Runtime.Agent.Execution;
 using HYingAgent.Runtime.Management.Tasks;
 using HYingAgent.Runtime.Management.Sessions;
 using HYingAgent.Runtime.Management.Users;
 using HYingAgent.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace HYingAgent.Tests.Agent.Capabilities.Tools;
 
@@ -78,6 +81,76 @@ public sealed class LocalToolManagerTests
         using var host = builder.Build();
 
         await Assert.ThrowsAsync<ArgumentException>(() => host.StartAsync());
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Direct", "echo")]
+    [InlineData("ReAct", null)]
+    [InlineData("ReAct", "get_current_time")]
+    public async Task HostPolicy_CannotBeWidenedByDiscoveryOrInvocation(string? mode, string? allowed)
+    {
+        var builder = ApplicationHost.CreateBuilder(mode is null ? [] : [$"--Agent:Execution:Mode={mode}"]);
+        if (allowed is not null)
+        {
+            builder.Configuration["Agent:Execution:AllowedTools:0"] = allowed;
+        }
+        var denied = new RecordingTool("echo");
+        builder.Services.AddSingleton<ILocalTool>(denied);
+        using var host = builder.Build();
+        await host.StartAsync();
+        var services = host.Services;
+        Assert.IsType(mode == "ReAct" ? typeof(ReactExecutor) : typeof(DirectExecutor),
+            services.GetRequiredService<ITaskExecutor>());
+        var (task, _) = await CreateTaskAsync(services);
+        var manager = services.GetRequiredService<IToolManager>();
+        var settings = services.GetRequiredService<IOptions<AgentExecutionSettings>>().Value;
+        if (settings.AllowedTools.Length > 0)
+        {
+            settings.AllowedTools[0] = "echo";
+        }
+        var query = new ListToolDefinitionsRequest(task.SessionId, task.Id);
+        if (mode == "ReAct" && allowed is not null)
+        {
+            Assert.Equal(allowed, Assert.Single(await manager.ListDefinitionsAsync(query, default)).Name);
+            Assert.Equal(ToolCallStatus.Succeeded, (await manager.InvokeAsync(Request(task, allowed), default)).Status);
+        }
+        else
+        {
+            Assert.Empty(await manager.ListDefinitionsAsync(query, default));
+        }
+        Assert.Empty(await manager.ListDefinitionsAsync(query with { AllowedTools = ["echo"] }, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => manager.InvokeAsync(Request(task, "echo"), default));
+        Assert.Equal(0, denied.Calls);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("unknown")]
+    [InlineData("")]
+    public async Task HostStart_RejectsInvalidExecutionMode(string mode)
+    {
+        using var host = ApplicationHost.CreateBuilder([$"--Agent:Execution:Mode={mode}"]).Build();
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+        Assert.Contains("Agent:Execution:Mode", error.Message);
+    }
+
+    [Theory]
+    [InlineData("typo")]
+    [InlineData("GET_CURRENT_TIME")]
+    [InlineData("")]
+    [InlineData("get_current_time", "get_current_time")]
+    public async Task HostStart_RejectsInvalidToolNames(string name, string? second = null)
+    {
+        var builder = ApplicationHost.CreateBuilder([$"--Agent:Execution:AllowedTools:0={name}"]);
+        if (second is not null)
+        {
+            builder.Configuration["Agent:Execution:AllowedTools:1"] = second;
+        }
+        using var host = builder.Build();
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+        Assert.Contains("Agent:Execution:AllowedTools", error.Message);
     }
 
     [Theory]
@@ -256,7 +329,8 @@ public sealed class LocalToolManagerTests
     private static LocalToolManager CreateManager(
         IServiceProvider services, TimeProvider clock, params ILocalTool[] tools) =>
         new(tools, services.GetRequiredService<ITaskStore>(),
-            services.GetRequiredService<LocalUserContext>(), clock);
+            services.GetRequiredService<LocalUserContext>(), clock,
+            new AgentExecutionPolicy(AgentExecutionMode.ReAct, tools.Select(tool => tool.Definition.Name)));
 
     private static InvokeToolRequest Request(TaskInfo task, string name = "get_current_time") =>
         new(task.SessionId, task.Id, new ToolCallRequest(new ToolCallId(Guid.NewGuid().ToString("N")), name, "{}"));

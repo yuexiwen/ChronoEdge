@@ -92,7 +92,7 @@ public sealed class DialogueTests
             {
                 stages.Add("waiting");
                 tasks.WaitForModel(accepted.Id, user, now);
-            }, cancellation.Token);
+            }, () => throw new InvalidOperationException("Direct must not request a tool."), cancellation.Token);
 
         Assert.Equal(new[] { "memory", "context", "waiting", "model" }, stages);
         Assert.Same(invocation, Assert.Single(model.Invocations));

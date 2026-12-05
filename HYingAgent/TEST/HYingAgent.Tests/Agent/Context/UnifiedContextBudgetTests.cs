@@ -3,6 +3,9 @@ using HYingAgent.Contracts.Agent.Context.Operations.Requests;
 using HYingAgent.Contracts.Agent.LanguageModels.Models;
 using HYingAgent.Contracts.Agent.LanguageModels.Operations.Requests;
 using HYingAgent.Contracts.Agent.Capabilities.Memory.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Models;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Requests;
+using HYingAgent.Contracts.Agent.Capabilities.Tools.Operations.Responses;
 using HYingAgent.Infrastructure.LanguageModels;
 using HYingAgent.Runtime.Agent.Context;
 using HYingAgent.Tests.Support;
@@ -160,6 +163,59 @@ public sealed class UnifiedContextBudgetTests
         Assert.Equal(4096 - 256 - 128, budget.MaxInputTokens);
         Assert.Throws<NotSupportedException>(() => counter.GetBudget(new ModelOptions("unconfigured-model")));
         Assert.Throws<ArgumentOutOfRangeException>(() => counter.GetBudget(new ModelOptions(MaxOutputTokens: 4096)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ToolsAndContinuation_AreMandatoryAndLeaveOnlyRemainingBudgetForHistory(bool definitions)
+    {
+        var call = new ToolCallRequest(new ToolCallId("time1"), "time", "{}");
+        var request = Request([new ModelUserMessage("old"), new ModelAssistantMessage("answer", [])], []) with
+        {
+            Tools = definitions ? [new ToolDefinition("time", "Get time", """{"type":"object"}""")] : [],
+            Continuation = definitions ? [] : [new ModelAssistantMessage(null, [call]), new ModelToolMessage(
+                new ToolObservation(call.Id, call.ToolName, ToolCallStatus.Succeeded, "结果", null, null,
+                    DateTimeOffset.UnixEpoch, TimeSpan.Zero))]
+        };
+        var generous = new ConservativeModelTokenCounter("model", 4096, 10, 0);
+        var mandatory = await new LocalContextBuilder(generous).BuildAsync(request with
+        {
+            Messages = [request.Messages[^1]]
+        }, CancellationToken.None);
+        var cost = checked((int)generous.CountInputTokens(mandatory.Messages, mandatory.Tools));
+        Assert.True(cost > generous.CountInputTokens([mandatory.Messages[0], mandatory.Messages[1]]));
+        var exact = new LocalContextBuilder(new ConservativeModelTokenCounter("model", cost + 10, 10, 0));
+        var result = await exact.BuildAsync(request, CancellationToken.None);
+        Assert.DoesNotContain(new ModelUserMessage("old"), result.Messages);
+        Assert.Equal(mandatory.Messages.Count, result.Messages.Count);
+        Assert.Equal(request.Tools, result.Tools);
+        if (!definitions)
+        {
+            Assert.Equal(call, Assert.Single(Assert.IsType<ModelAssistantMessage>(result.Messages[^2]).ToolCalls));
+            Assert.Equal(request.Continuation[^1], result.Messages[^1]);
+        }
+        var shortByOne = new LocalContextBuilder(new ConservativeModelTokenCounter("model", cost + 9, 10, 0));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => shortByOne.BuildAsync(request, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => exact.BuildAsync(request with
+        {
+            MaxInputCharacters = "systemcurrent".Length
+        }, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("wrong-id", "time")]
+    [InlineData("time1", "wrong-name")]
+    public async Task Continuation_RejectsUnmatchedToolObservations(string observedId, string observedName)
+    {
+        var call = new ToolCallRequest(new ToolCallId("time1"), "time", "{}");
+        var request = Request([], []) with
+        {
+            Continuation = [new ModelAssistantMessage(null, [call]), new ModelToolMessage(
+                new ToolObservation(new ToolCallId(observedId), observedName, ToolCallStatus.Succeeded, "done",
+                    null, null, DateTimeOffset.UnixEpoch, TimeSpan.Zero))]
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => Build(request));
     }
 
     private static Task<ModelInvocation> Build(BuildContextRequest request, int maxInput = 100_000) =>

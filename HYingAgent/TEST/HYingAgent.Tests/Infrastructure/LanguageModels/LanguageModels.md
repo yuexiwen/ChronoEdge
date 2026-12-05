@@ -14,7 +14,7 @@
 - 原生 POST api/chat、路径前缀、消息顺序、中文及转义、角色转换和 stream = false。
 - 默认模型与逐次覆盖、num_ctx / temperature / num_predict 映射，未指定选项不写入 JSON。
 - 空请求、集合、消息和工具项，以及非法模型名、文本、非有限或负温度、非正输出上限，在发送前失败。
-- 工具定义、工具历史和未知消息类型明确拒绝，不静默省略。
+- 验证原生工具定义、多个调用的 ID/对象参数，以及带关联 ID 的工具结果；未知消息类型明确拒绝。
 - Stop / Length / Unknown 与原始结束原因；缺失原因不默认 Stop，截断不伪装成完整回答。
 - 用量未知、已知 0、单项未知、负数及超出 int 范围的响应；不把未知用量记为 0。
 - 不完整结果、空正常回复、错误角色、服务 error、非法 JSON 及意外 NDJSON 均明确失败。
@@ -49,5 +49,5 @@ dotnet test .\TEST\HYingAgent.Tests\HYingAgent.Tests.csproj --no-restore --filte
 
 ## 未完成范围
 
-流式、工具调用、其他 Provider、认证框架和 Agent 接入仍未实现。
+这些适配器测试不涉及流式、其他 Provider、认证或执行器的授权与工具执行逻辑。
 上下文 Token 计数、超长输入治理与模型能力质量评估不由这些协议测试保证。

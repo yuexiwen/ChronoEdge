@@ -33,7 +33,8 @@ public sealed class InMemoryTaskStore : ITaskStore
             var session = _state.Sessions[request.SessionId];
             _state.Sessions[session.Id] = session with
             {
-                Status = SessionStatus.Active, CurrentTaskId = task.Id,
+                Status = SessionStatus.Active,
+                CurrentTaskId = task.Id,
                 LastActiveAt = now > session.LastActiveAt ? now : session.LastActiveAt
             };
             return task;
@@ -162,7 +163,8 @@ public sealed class InMemoryTaskStore : ITaskStore
             _state.Results.Add(id, result);
             _state.Sessions[session.Id] = session with
             {
-                Status = SessionStatus.Idle, CurrentTaskId = null,
+                Status = SessionStatus.Idle,
+                CurrentTaskId = null,
                 LastActiveAt = completed.UpdatedAt > session.LastActiveAt ? completed.UpdatedAt : session.LastActiveAt
             };
             return result;
@@ -174,7 +176,9 @@ public sealed class InMemoryTaskStore : ITaskStore
         var updatedAt = now > task.UpdatedAt ? now : task.UpdatedAt;
         var updated = task with
         {
-            Status = status, Version = checked(task.Version + 1), UpdatedAt = updatedAt,
+            Status = status,
+            Version = checked(task.Version + 1),
+            UpdatedAt = updatedAt,
             CompletedAt = InMemoryAgentState.IsTerminal(status) ? updatedAt : null
         };
         _state.Tasks[task.Id] = updated;

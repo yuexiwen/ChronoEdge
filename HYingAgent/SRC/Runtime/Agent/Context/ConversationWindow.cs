@@ -57,7 +57,7 @@ public sealed class ConversationWindow(IConversationManager conversations, ILogg
                 else
                 {
                     pending = message.Content is AssistantConversationContent
-                        { FinishReason: ModelFinishReason.Stop, ToolCalls.Count: 0 } assistant &&
+                    { FinishReason: ModelFinishReason.Stop, ToolCalls.Count: 0 } assistant &&
                         !string.IsNullOrWhiteSpace(assistant.Text) ? assistant : null;
                 }
                 if (scanned == MaxScannedMessages)

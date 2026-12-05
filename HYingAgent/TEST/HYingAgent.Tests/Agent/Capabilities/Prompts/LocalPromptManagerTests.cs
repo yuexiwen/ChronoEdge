@@ -56,7 +56,8 @@ public sealed class LocalPromptManagerTests : IDisposable
         }
         var empty = await manager.RenderAsync("translate", new Dictionary<string, string>
         {
-            ["language"] = "", ["text"] = ""
+            ["language"] = "",
+            ["text"] = ""
         }, default);
         Assert.Equal(" ", empty.Content);
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
